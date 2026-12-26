@@ -1,0 +1,14 @@
+{
+  "name": "raksha-platform",
+  "version": "2.0.0",
+  "private": true,
+  "description": "R.A.K.S.H.A — Confidential, multilingual, safety-first cyber harassment & NCII support platform",
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:frontend": "npm --prefix frontend run build",
+    "start:backend": "npm --prefix backend start",
+    "lint": "node scripts/lint.mjs",
+    "test": "npm --prefix backend test"
+  }
+}

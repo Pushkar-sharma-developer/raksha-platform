@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.*
+!*.env.example
+!backend/.env.example
+!frontend/.env.example
+.data/
+.netlify/
+Old RAKSHA/
+reel-ad/audio/
+reel-ad/audio_v2/
+reel-ad/voice_tests/
+reel-ad/previews/
+reel-ad/*.mp4
+*.log
+.DS_Store

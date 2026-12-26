@@ -1,0 +1,400 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Headphones, MessageCircle, Send, X } from 'lucide-react';
+import { apiRequest, createRoleSocket } from '../lib/api';
+import { useLanguage } from '../i18n/LanguageContext';
+
+const CHAT_TEXT = {
+  en: {
+    talkToAi: 'Talk to AI',
+    talkToAgent: 'Talk to Agent',
+    headerTitle: 'R.A.K.S.H.A Support',
+    aiSub: 'AI Assistant (English / Hindi / Hinglish)',
+    waitingSub: 'Waiting for a trained human agent...',
+    liveSub: 'Connected to Trained Human Agent',
+    welcome:
+      'Hi — you are safe here. Tell me in your own words what happened (blackmail, leaked/morphed photos, stalking, or hacked account), or tap "Talk to Agent" anytime.',
+    placeholder: 'Write in English, Hindi, or Hinglish...',
+    quick: ['Someone is threatening to leak my photos', 'Can I stay anonymous?', 'I need emergency help']
+  },
+  hi: {
+    talkToAi: 'AI से बात करें',
+    talkToAgent: 'एजेंट से बात करें',
+    headerTitle: 'R.A.K.S.H.A सहायता',
+    aiSub: 'AI सहायक (हिंदी / अंग्रेज़ी / हिंग्लिश)',
+    waitingSub: 'प्रशिक्षित एजेंट से जुड़ने की प्रतीक्षा...',
+    liveSub: 'प्रशिक्षित ह्यूमन एजेंट से जुड़े हैं',
+    welcome:
+      'नमस्ते — आप यहाँ पूरी तरह सुरक्षित हैं। अपनी भाषा में बताएं कि क्या हुआ (ब्लैकमेल, फ़ोटो लीक होने की धमकी, स्टॉकिंग या हैक अकाउंट), या कभी भी "एजेंट से बात करें" पर क्लिक करें।',
+    placeholder: 'अपनी समस्या हिंदी या अंग्रेज़ी में लिखें...',
+    quick: ['मेरी फ़ोटो लीक करने की धमकी दे रहा है', 'क्या मैं अपनी पहचान छिपा सकती हूँ?', 'इमरजेंसी मदद चाहिए']
+  },
+  hinglish: {
+    talkToAi: 'Talk to AI',
+    talkToAgent: 'Talk to Agent',
+    headerTitle: 'R.A.K.S.H.A Support',
+    aiSub: 'AI Assistant (EN / HI / Hinglish)',
+    waitingSub: 'Trained human agent ka wait ho raha hai...',
+    liveSub: 'Trained Human Agent connected',
+    welcome:
+      'Hi — aap yahan bilkul safe ho. Apni language mein batao kya problem hai (photo leak ki dhamki, blackmail, stalking ya hacked ID), ya kabhi bhi "Talk to Agent" dabao.',
+    placeholder: 'English, Hindi ya Hinglish mein likho...',
+    quick: ['Meri photo leak karne ki dhamki de raha hai', 'Kya main apna naam hide rakh sakti hoon?', 'Emergency help chahiye']
+  }
+};
+
+function renderFormattedText(text) {
+  const parts = String(text || '').split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+export default function ChatWidget() {
+  const { language } = useLanguage();
+  const copy = CHAT_TEXT[language] || CHAT_TEXT.en;
+  const navigate = useNavigate();
+
+  const [open, setOpen] = useState(false);
+  const [chatMode, setChatMode] = useState('ai'); // ai | waiting | live
+  const [connState, setConnState] = useState('idle');
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [messages, setMessages] = useState([
+    { messageId: 'welcome', sender: 'bot', text: copy.welcome, actions: [] }
+  ]);
+
+  const socketRef = useRef(null);
+  const bodyRef = useRef(null);
+
+  useEffect(() => {
+    setMessages((prev) =>
+      prev.map((m) => (m.messageId === 'welcome' ? { ...m, text: copy.welcome } : m))
+    );
+  }, [copy.welcome]);
+
+  useEffect(() => {
+    if (bodyRef.current) {
+      bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+    }
+  }, [messages, open]);
+
+  useEffect(() => {
+    return () => {
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+    };
+  }, []);
+
+  function appendUniqueMessage(msg) {
+    setMessages((prev) => {
+      if (msg.messageId && prev.some((m) => m.messageId === msg.messageId)) {
+        return prev;
+      }
+      return [...prev, msg];
+    });
+  }
+
+  async function initVerifiedChatSocket() {
+    await apiRequest('/api/chat/session', { method: 'POST' });
+
+    if (socketRef.current && socketRef.current.connected) {
+      return socketRef.current;
+    }
+
+    setConnState('connecting');
+    const socket = socketRef.current || createRoleSocket('visitor');
+
+    if (!socketRef.current) {
+      socket.on('connect', () => {
+        setConnState('connected');
+        apiRequest('/api/chat/my-history')
+          .then((hist) => {
+            if (hist.session?.status === 'active') setChatMode('live');
+            if (hist.session?.status === 'waiting') setChatMode('waiting');
+            if (Array.isArray(hist.messages) && hist.messages.length > 0) {
+              hist.messages.forEach((m) =>
+                appendUniqueMessage({
+                  messageId: m.messageId,
+                  sender: m.sender === 'user' ? 'user' : 'bot',
+                  text: m.text,
+                  createdAt: m.createdAt
+                })
+              );
+            }
+          })
+          .catch(() => {});
+      });
+
+      socket.on('disconnect', () => setConnState('disconnected'));
+      socket.on('connect_error', () => setConnState('disconnected'));
+
+      socket.on('chat:accepted', ({ agentName }) => {
+        setChatMode('live');
+        appendUniqueMessage({
+          messageId: `sys-accepted-${Date.now()}`,
+          sender: 'bot',
+          text:
+            language === 'hi'
+              ? `**${agentName || 'हमारे प्रशिक्षित एजेंट'}** चैट से जुड़ गए हैं। अब आप सीधे बात कर सकते हैं।`
+              : `**${agentName || 'A trained R.A.K.S.H.A Agent'}** has joined the chat. You are now talking directly with a human.`
+        });
+      });
+
+      socket.on('chat:message', (payload) => {
+        appendUniqueMessage({
+          messageId: payload.messageId,
+          sender: payload.sender === 'user' ? 'user' : 'bot',
+          senderName: payload.senderName,
+          text: payload.text,
+          createdAt: payload.createdAt
+        });
+      });
+
+      socket.on('chat:closed', () => {
+        setChatMode('ai');
+        appendUniqueMessage({
+          messageId: `sys-closed-${Date.now()}`,
+          sender: 'bot',
+          text:
+            language === 'hi'
+              ? 'एजेंट ने यह चैट समाप्त की है। ज़रूरत हो तो AI सहायक यहाँ उपलब्ध है।'
+              : 'The agent ended this live session. The AI assistant is still here whenever you need.'
+        });
+      });
+
+      socketRef.current = socket;
+    }
+
+    if (!socket.connected) {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Socket timeout')), 6000);
+        socket.once('connect', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        socket.once('connect_error', (err) => {
+          clearTimeout(timer);
+          reject(err);
+        });
+      });
+    }
+
+    return socket;
+  }
+
+  async function sendText(rawText) {
+    const text = rawText.trim();
+    if (!text || sending) return;
+
+    setInput('');
+
+    if (chatMode === 'live') {
+      setSending(true);
+      try {
+        const sock = await initVerifiedChatSocket();
+        sock.emit('chat:message', { text }, (ack) => {
+          setSending(false);
+          if (!ack?.ok) {
+            appendUniqueMessage({
+              messageId: `err-${Date.now()}`,
+              sender: 'bot',
+              text: ack?.error || 'Could not deliver message. Please retry.'
+            });
+          }
+        });
+      } catch {
+        setSending(false);
+        appendUniqueMessage({
+          messageId: `err-${Date.now()}`,
+          sender: 'bot',
+          text: 'Live connection interrupted. Reconnecting automatically...'
+        });
+      }
+      return;
+    }
+
+    appendUniqueMessage({ messageId: `local-u-${Date.now()}`, sender: 'user', text });
+    setSending(true);
+    try {
+      const data = await apiRequest('/api/ai/assist', {
+        method: 'POST',
+        body: {
+          message: text,
+          language,
+          history: messages.slice(-6).map((m) => ({ sender: m.sender === 'user' ? 'user' : 'bot', text: m.text }))
+        }
+      });
+      appendUniqueMessage({
+        messageId: `local-b-${Date.now()}`,
+        sender: 'bot',
+        text: data.reply,
+        actions: data.actions || []
+      });
+    } catch {
+      appendUniqueMessage({
+        messageId: `local-err-${Date.now()}`,
+        sender: 'bot',
+        text: 'Connection issue — open File Complaint or call 1930 / 181 / 112.',
+        actions: [{ label: language === 'hi' ? 'शिकायत दर्ज करें' : 'File Complaint', to: '/file' }]
+      });
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function handleTalkToAgent() {
+    setOpen(true);
+    if (chatMode === 'live' || chatMode === 'waiting') return;
+    try {
+      const sock = await initVerifiedChatSocket();
+      sock.emit('chat:start', { language }, (ack) => {
+        if (!ack?.ok) {
+          appendUniqueMessage({
+            messageId: `err-start-${Date.now()}`,
+            sender: 'bot',
+            text: ack?.error || 'Could not join live queue. Please try again.'
+          });
+          return;
+        }
+        setChatMode('waiting');
+        appendUniqueMessage({
+          messageId: `sys-wait-${Date.now()}`,
+          sender: 'bot',
+          text:
+            language === 'hi'
+              ? 'आपका अनुरोध हमारे प्रशिक्षित ह्यूमन एजेंट्स को भेज दिया गया है। कृपया इसी टैब पर रहें — जल्द ही एजेंट जुड़ेंगे।'
+              : 'Your request is queued for our trained human agents. Keep this tab open — an agent will join shortly.'
+        });
+      });
+    } catch {
+      appendUniqueMessage({
+        messageId: `err-conn-${Date.now()}`,
+        sender: 'bot',
+        text: 'Could not reach live agent chat right now. You can still file on /file or call 1930 / 181.'
+      });
+    }
+  }
+
+  return (
+    <>
+      <div className="floating-support-dock" role="region" aria-label="Quick support actions">
+        <button
+          type="button"
+          className="support-dock-btn ai-btn"
+          onClick={() => setOpen((v) => !v)}
+        >
+          <MessageCircle size={18} />
+          <span>{copy.talkToAi}</span>
+        </button>
+
+        <button
+          type="button"
+          className="support-dock-btn agent-btn"
+          onClick={handleTalkToAgent}
+        >
+          <Headphones size={18} />
+          <span>{copy.talkToAgent}</span>
+        </button>
+      </div>
+
+      {open && (
+        <div className="chat-panel" role="dialog" aria-label={copy.headerTitle}>
+          <div className="chat-head">
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>{copy.headerTitle}</div>
+              <div style={{ fontSize: 11, color: '#9FB4CE' }}>
+                {chatMode === 'live'
+                  ? `● ${copy.liveSub} (${connState})`
+                  : chatMode === 'waiting'
+                  ? `● ${copy.waitingSub} (${connState})`
+                  : copy.aiSub}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              style={{ background: 'none', border: 'none', color: '#fff', padding: 4 }}
+              aria-label="Close chat"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="chat-body" ref={bodyRef}>
+            {messages.map((m, idx) => (
+              <div key={m.messageId || idx} className={`msg ${m.sender === 'user' ? 'user' : 'bot'}`}>
+                <div>{renderFormattedText(m.text)}</div>
+                {m.actions?.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                    {m.actions.map((act) => (
+                      <button
+                        key={act.to}
+                        type="button"
+                        onClick={() => {
+                          setOpen(false);
+                          navigate(act.to);
+                        }}
+                        style={{
+                          background: 'var(--teal-tint)',
+                          color: 'var(--teal-dark)',
+                          border: '1px solid #B7DEDB',
+                          borderRadius: 6,
+                          padding: '5px 9px',
+                          fontSize: 11.5,
+                          fontWeight: 700
+                        }}
+                      >
+                        {act.label} →
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {chatMode === 'ai' && (
+            <>
+              <div className="chat-quick">
+                {copy.quick.map((q) => (
+                  <button key={q} type="button" onClick={() => sendText(q)}>
+                    {q}
+                  </button>
+                ))}
+              </div>
+              <div className="talk-agent-bar">
+                <button type="button" onClick={handleTalkToAgent}>
+                  {copy.talkToAgent}
+                </button>
+              </div>
+            </>
+          )}
+
+          <form
+            className="chat-input-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendText(input);
+            }}
+          >
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={copy.placeholder}
+            />
+            <button type="submit" disabled={sending} aria-label="Send message">
+              <Send size={15} />
+            </button>
+          </form>
+        </div>
+      )}
+    </>
+  );
+}

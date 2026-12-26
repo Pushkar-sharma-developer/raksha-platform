@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>R.A.K.S.H.A — Instagram Reel (1080x1920)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #091222;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #ffffff;
+    }
+    #stage {
+      position: relative;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #091222;
+    }
+    .art-layer {
+      position: absolute;
+      inset: 0;
+      width: 1080px;
+      height: 1920px;
+      object-fit: cover;
+      opacity: 0;
+      will-change: transform, opacity;
+      pointer-events: none;
+    }
+    .vignette-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(
+        180deg,
+        rgba(8, 14, 28, 0.56) 0%,
+        rgba(8, 14, 28, 0.08) 26%,
+        rgba(8, 14, 28, 0.05) 64%,
+        rgba(8, 14, 28, 0.72) 100%
+      );
+    }
+    #warmWash {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at 28% 28%, rgba(253, 224, 130, 0.28), rgba(14, 124, 123, 0.12) 55%, transparent 80%);
+    }
+    #phoneGlow {
+      position: absolute;
+      left: 380px;
+      top: 900px;
+      width: 520px;
+      height: 520px;
+      border-radius: 50%;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle, rgba(96, 165, 250, 0.35) 0%, rgba(59, 130, 246, 0.08) 45%, transparent 72%);
+      mix-blend-mode: screen;
+    }
+    #particlesCanvas {
+      position: absolute;
+      inset: 0;
+      width: 1080px;
+      height: 1920px;
+      pointer-events: none;
+    }
+
+    /* Scene 1 Hook + Blurred Message Bubble cleanly inside top dark headroom (y: 235px .. 670px) */
+    #threatBubbleWrap {
+      position: absolute;
+      left: 90px;
+      top: 235px;
+      width: 856px;
+      display: none;
+      flex-direction: column;
+      gap: 20px;
+      align-items: center;
+      z-index: 10;
+    }
+    .hook-headline {
+      font-family: Georgia, serif;
+      font-size: 62px;
+      font-weight: 700;
+      line-height: 1.15;
+      text-align: center;
+      color: #ffffff;
+      text-shadow: 0 10px 36px rgba(0, 0, 0, 0.9);
+      letter-spacing: -0.01em;
+    }
+    .threat-card {
+      width: 710px;
+      padding: 24px 30px;
+      border-radius: 26px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1.5px solid rgba(248, 113, 113, 0.55);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(18px);
+    }
+    .threat-meta {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 12px;
+      filter: blur(4px);
+      opacity: 0.72;
+    }
+    .threat-avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+    .threat-name {
+      height: 15px;
+      width: 190px;
+      border-radius: 8px;
+      background: #cbd5e1;
+    }
+    .threat-msg {
+      font-size: 38px;
+      font-weight: 700;
+      line-height: 1.32;
+      color: #fee2e2;
+      filter: blur(1.4px);
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
+    }
+    .threat-blur-attachment {
+      margin-top: 12px;
+      height: 42px;
+      width: 100%;
+      border-radius: 12px;
+      background: rgba(148, 163, 184, 0.16);
+      filter: blur(5px);
+      border: 1px dashed rgba(255, 255, 255, 0.25);
+    }
+
+    /* Scene 3 Reminder Badges (above characters, below top 230px IG header) */
+    #reassurePills {
+      position: absolute;
+      left: 90px;
+      top: 255px;
+      width: 856px;
+      display: none;
+      flex-direction: column;
+      gap: 16px;
+      align-items: center;
+      z-index: 10;
+    }
+    .reassure-pill {
+      background: rgba(12, 20, 36, 0.84);
+      border: 2px solid rgba(242, 190, 66, 0.72);
+      color: #fef3c7;
+      font-size: 33px;
+      font-weight: 700;
+      padding: 15px 30px;
+      border-radius: 20px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .reassure-pill.teal {
+      border-color: #2dd4bf;
+      color: #ccfbf1;
+    }
+
+    /* Scene 4 Interactive Raksha.website Phone Mockup */
+    #phoneOverlay {
+      position: absolute;
+      left: 90px;
+      top: 240px;
+      width: 856px;
+      display: none;
+      justify-content: center;
+      z-index: 12;
+    }
+    .phone-frame {
+      width: 700px;
+      background: #0f172a;
+      border-radius: 50px;
+      padding: 17px;
+      border: 3.5px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 38px 90px rgba(0, 0, 0, 0.65);
+    }
+    .phone-screen {
+      background: #f7f8fa;
+      border-radius: 36px;
+      overflow: hidden;
+      color: #16202a;
+    }
+    .phone-nav {
+      background: #1b365d;
+      padding: 18px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #ffffff;
+    }
+    .phone-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: Georgia, serif;
+      font-size: 26px;
+      font-weight: 700;
+    }
+    .phone-url-pill {
+      background: rgba(14, 124, 123, 0.4);
+      border: 1px solid rgba(132, 225, 223, 0.55);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 19px;
+      font-weight: 700;
+      color: #d1faf8;
+    }
+    .phone-body {
+      padding: 20px 22px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .ui-card {
+      background: #ffffff;
+      border: 2px solid #e2e8f0;
+      border-radius: 18px;
+      padding: 14px 18px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+      opacity: 0.48;
+      transform: scale(0.985);
+    }
+    .ui-card.active {
+      opacity: 1;
+      transform: scale(1);
+      border-color: #0e7c7b;
+      box-shadow: 0 10px 26px rgba(14, 124, 123, 0.2);
+    }
+    .ui-row-label {
+      font-size: 20px;
+      font-weight: 700;
+      color: #1b365d;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .ui-input-sim {
+      background: #f1f5f9;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 20px;
+      font-weight: 600;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .ui-chip {
+      display: inline-block;
+      background: #e1f0ef;
+      color: #0a5c5b;
+      padding: 4px 12px;
+      border-radius: 10px;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .toggle-pill {
+      width: 62px;
+      height: 32px;
+      border-radius: 999px;
+      background: #cbd5e1;
+      position: relative;
+      flex: none;
+    }
+    .toggle-pill.on { background: #0e7c7b; }
+    .toggle-knob {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #ffffff;
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    }
+    .toggle-pill.on .toggle-knob { left: 34px; }
+    .ui-safety-note {
+      font-size: 17.5px;
+      color: #0a5c5b;
+      font-weight: 700;
+      background: #e1f0ef;
+      padding: 9px 12px;
+      border-radius: 11px;
+      text-align: center;
+    }
+
+    /* Scene 5 Confirmation Card cleanly above both relieved faces (y: 235px .. 540px) */
+    #confirmCardWrap {
+      position: absolute;
+      left: 90px;
+      top: 235px;
+      width: 856px;
+      display: none;
+      justify-content: center;
+      z-index: 12;
+    }
+    .confirm-card {
+      width: 660px;
+      background: rgba(255, 255, 255, 0.94);
+      color: #16202a;
+      border-radius: 26px;
+      padding: 22px 26px;
+      border: 2.5px solid #0e7c7b;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 26px 65px rgba(10, 42, 46, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+      text-align: center;
+    }
+    .confirm-title {
+      font-family: Georgia, serif;
+      font-size: 35px;
+      font-weight: 700;
+      color: #1b365d;
+    }
+    .confirm-codes {
+      display: flex;
+      gap: 14px;
+      width: 100%;
+    }
+    .confirm-box {
+      flex: 1;
+      background: #f1f5f9;
+      border-radius: 13px;
+      padding: 10px;
+    }
+    .confirm-box span {
+      display: block;
+      font-size: 16px;
+      color: #475569;
+      font-weight: 600;
+    }
+    .confirm-box strong {
+      font-family: Consolas, monospace;
+      font-size: 25px;
+      color: #0a5c5b;
+    }
+
+    /* Scene 6 End Card */
+    #endCardOverlay {
+      position: absolute;
+      inset: 0;
+      width: 1080px;
+      height: 1920px;
+      display: none;
+      background: radial-gradient(circle at 48% 42%, #0e4a5b 0%, #1b365d 52%, #0f213b 100%);
+      z-index: 15;
+    }
+    .end-inner {
+      position: absolute;
+      left: 85px;
+      top: 260px;
+      width: 865px;
+      height: 980px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 24px;
+    }
+    .end-wordmark {
+      font-family: Georgia, serif;
+      font-size: 62px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #ffffff;
+    }
+    .end-headline {
+      font-family: Georgia, serif;
+      font-size: 70px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.15;
+    }
+    .end-url {
+      background: #0e7c7b;
+      color: #ffffff;
+      font-size: 46px;
+      font-weight: 800;
+      padding: 18px 46px;
+      border-radius: 999px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 18px 44px rgba(14, 124, 123, 0.5);
+    }
+    .end-pills {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 4px;
+    }
+    .end-pill {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      color: #f8fafc;
+      font-size: 32px;
+      font-weight: 700;
+      padding: 14px 28px;
+      border-radius: 18px;
+    }
+    .end-pill.gold {
+      background: rgba(212, 160, 36, 0.22);
+      border-color: #f2be42;
+      color: #fde68a;
+    }
+
+    /* Large Instagram Safe-Zone Subtitles */
+    #subtitleWrap {
+      position: absolute;
+      left: 72px;
+      top: 1320px;
+      width: 856px;
+      display: flex;
+      justify-content: center;
+      z-index: 25;
+    }
+    #subtitleBox {
+      background: rgba(9, 15, 29, 0.86);
+      border: 2px solid rgba(255, 255, 255, 0.18);
+      border-radius: 22px;
+      padding: 18px 32px;
+      font-size: 43px;
+      font-weight: 800;
+      line-height: 1.28;
+      text-align: center;
+      color: #ffffff;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+      max-width: 856px;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <!-- Cinematic Illustrated Scene Layers -->
+    <img id="artS1" class="art-layer" src="assets/scene1_night.jpg" alt="" />
+    <img id="artS2" class="art-layer" src="assets/scene2_scared.jpg" alt="" />
+    <img id="artS3" class="art-layer" src="assets/scene3_reassure.jpg" alt="" />
+    <img id="artS4" class="art-layer" src="assets/scene4_backdrop.jpg" alt="" />
+    <img id="artS5" class="art-layer" src="assets/scene5_relief.jpg" alt="" />
+
+    <div class="vignette-layer"></div>
+    <div id="warmWash"></div>
+    <div id="phoneGlow"></div>
+    <canvas id="particlesCanvas" width="1080" height="1920"></canvas>
+
+    <!-- Scene 1 Hook + Blurred Message Bubble -->
+    <div id="threatBubbleWrap">
+      <div class="hook-headline">Aapke saath bhi<br />aisa ho to?</div>
+      <div class="threat-card">
+        <div class="threat-meta">
+          <div class="threat-avatar"></div>
+          <div class="threat-name"></div>
+        </div>
+        <div class="threat-msg">
+          “Paise bhejo, warna photo viral kar dunga.”
+        </div>
+        <div class="threat-blur-attachment"></div>
+      </div>
+    </div>
+
+    <!-- Scene 3 Quick Reassurance Badges -->
+    <div id="reassurePills">
+      <div id="pillNoMoney" class="reassure-pill">✕ Paise kabhi mat bhejna</div>
+      <div id="pillKeepChat" class="reassure-pill teal">✓ Chat &amp; screenshots delete mat karna</div>
+    </div>
+
+    <!-- Scene 4 Raksha.website Walkthrough Phone Mockup -->
+    <div id="phoneOverlay">
+      <div class="phone-frame">
+        <div class="phone-screen">
+          <div class="phone-nav">
+            <div class="phone-brand">
+              <svg width="34" height="34" viewBox="0 0 40 40">
+                <path d="M20 3 L34 9 V19 C34 28 28 34.5 20 37 C12 34.5 6 28 6 19 V9 Z" fill="#0E7C7B"/>
+                <path d="M20 3 L34 9 V19 C34 28 28 34.5 20 37" fill="#0A5C5B"/>
+                <path d="M13 20.5 L18 25.5 L27.5 15" stroke="white" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+              </svg>
+              <span>R.A.K.S.H.A</span>
+            </div>
+            <div class="phone-url-pill">raksha.website/file</div>
+          </div>
+
+          <div class="phone-body">
+            <div id="uiStep1" class="ui-card">
+              <div class="ui-row-label">
+                <span>Platform &amp; Suspect ID</span>
+                <span class="ui-chip">Instagram</span>
+              </div>
+              <div class="ui-input-sim">
+                <span>@suspect_account_id</span>
+                <span style="color:#0e7c7b;">✓</span>
+              </div>
+            </div>
+
+            <div id="uiStep2" class="ui-card">
+              <div class="ui-row-label">
+                <span>Proof Screenshot (Chat / Profile)</span>
+                <span class="ui-chip">1/4 Uploaded</span>
+              </div>
+              <div class="ui-input-sim" style="background:#e1f0ef; border-color:#0e7c7b; color:#0a5c5b;">
+                <span>chat_proof_screenshot.png</span>
+                <span>100% ✓</span>
+              </div>
+            </div>
+
+            <div id="uiStep3" class="ui-card">
+              <div class="ui-row-label">
+                <span>Hide my name &amp; identity</span>
+                <div id="togHideName" class="toggle-pill"><div class="toggle-knob"></div></div>
+              </div>
+              <div class="ui-input-sim">
+                <span style="font-size:18.5px;">Contact: +91 98XXXXXX10 (Required)</span>
+              </div>
+            </div>
+
+            <div id="uiStep4" class="ui-card">
+              <div class="ui-row-label">
+                <span>Assign a Female Agent (Trained Team)</span>
+                <div id="togFemaleAgent" class="toggle-pill"><div class="toggle-knob"></div></div>
+              </div>
+              <div class="ui-safety-note">
+                Your data is safe with us &amp; used only for your complaint.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scene 5 Submission Confirmation Card -->
+    <div id="confirmCardWrap">
+      <div class="confirm-card">
+        <svg width="56" height="56" viewBox="0 0 40 40">
+          <path d="M20 3 L34 9 V19 C34 28 28 34.5 20 37 C12 34.5 6 28 6 19 V9 Z" fill="#0E7C7B"/>
+          <path d="M13 20.5 L18 25.5 L27.5 15" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        </svg>
+        <div class="confirm-title">Complaint Received</div>
+        <div class="confirm-codes">
+          <div class="confirm-box"><span>Reference ID</span><strong>CC-7R9K4M</strong></div>
+          <div class="confirm-box"><span>Tracking PIN</span><strong>582914</strong></div>
+        </div>
+        <div style="font-size:19.5px; color:#334155; font-weight:600;">
+          Our trained team will review your case carefully.
+        </div>
+      </div>
+    </div>
+
+    <!-- Scene 6 End Card -->
+    <div id="endCardOverlay">
+      <div class="end-inner">
+        <svg width="175" height="175" viewBox="0 0 40 40">
+          <path d="M20 3 L34 9 V19 C34 28 28 34.5 20 37 C12 34.5 6 28 6 19 V9 Z" fill="#0E7C7B" stroke="rgba(255,255,255,0.45)" stroke-width="1"/>
+          <path d="M20 3 L34 9 V19 C34 28 28 34.5 20 37" fill="#0A5C5B" opacity="0.9"/>
+          <path d="M13 20.5 L18 25.5 L27.5 15" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        </svg>
+        <div class="end-wordmark">R.A.K.S.H.A</div>
+        <div class="end-headline">Chup mat raho.</div>
+        <div class="end-url">Raksha.website</div>
+        <div class="end-pills">
+          <div class="end-pill">Free help</div>
+          <div class="end-pill gold">Emergency: 1930</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Large Safe-Zone Subtitles -->
+    <div id="subtitleWrap">
+      <div id="subtitleBox"></div>
+    </div>
+  </div>
+
+  <script>
+    window.TIMELINE = null;
+
+    // Deterministic ambient dust / light motes
+    const motes = Array.from({ length: 34 }, (_, i) => ({
+      x0: ((i * 197) % 980) + 50,
+      y0: ((i * 313) % 1600) + 150,
+      r: 2.2 + (i % 4) * 1.4,
+      speed: 22 + (i % 5) * 10,
+      drift: ((i % 2 === 0 ? 1 : -1) * (10 + (i % 3) * 8)),
+      phase: i * 0.7
+    }));
+
+    function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+    function easeOut(t) { t = clamp01(t); return 1 - Math.pow(1 - t, 3); }
+    function lerp(a, b, t) { return a + (b - a) * clamp01(t); }
+
+    function drawParticles(t, alphaWarm) {
+      const canvas = document.getElementById('particlesCanvas');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 1080, 1920);
+      if (alphaWarm <= 0.01) return;
+      for (const m of motes) {
+        const y = ((m.y0 - t * m.speed) % 1600 + 1600) % 1600 + 120;
+        const x = m.x0 + Math.sin(t * 0.9 + m.phase) * m.drift;
+        const a = (0.2 + 0.5 * (0.5 + 0.5 * Math.sin(t * 2.1 + m.phase))) * alphaWarm;
+        ctx.fillStyle = `rgba(254, 240, 178, ${a.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    window.renderAt = function renderAt(t) {
+      const artS1 = document.getElementById('artS1');
+      const artS2 = document.getElementById('artS2');
+      const artS3 = document.getElementById('artS3');
+      const artS4 = document.getElementById('artS4');
+      const artS5 = document.getElementById('artS5');
+      const warmWash = document.getElementById('warmWash');
+      const phoneGlow = document.getElementById('phoneGlow');
+
+      const threatBubbleWrap = document.getElementById('threatBubbleWrap');
+      const reassurePills = document.getElementById('reassurePills');
+      const pillNoMoney = document.getElementById('pillNoMoney');
+      const pillKeepChat = document.getElementById('pillKeepChat');
+      const phoneOverlay = document.getElementById('phoneOverlay');
+      const confirmCardWrap = document.getElementById('confirmCardWrap');
+      const endCardOverlay = document.getElementById('endCardOverlay');
+      const subtitleWrap = document.getElementById('subtitleWrap');
+      const subtitleBox = document.getElementById('subtitleBox');
+
+      // Active subtitle beat
+      let activeBeat = null;
+      if (window.TIMELINE && Array.isArray(window.TIMELINE.beats)) {
+        for (const b of window.TIMELINE.beats) {
+          if (t >= b.start - 0.04 && t <= b.end) {
+            activeBeat = b;
+            break;
+          }
+        }
+      }
+      if (activeBeat) {
+        subtitleWrap.style.display = 'flex';
+        subtitleBox.textContent = activeBeat.sub;
+      } else {
+        subtitleWrap.style.display = 'none';
+      }
+
+      // Reset art layers
+      [artS1, artS2, artS3, artS4, artS5].forEach((el) => { el.style.opacity = '0'; });
+      threatBubbleWrap.style.display = 'none';
+      reassurePills.style.display = 'none';
+      phoneOverlay.style.display = 'none';
+      confirmCardWrap.style.display = 'none';
+      endCardOverlay.style.display = 'none';
+      phoneGlow.style.opacity = '0';
+
+      // Smooth 0.32s cross-dissolves across scenes
+      const fade = 0.32;
+
+      // Scene 1: 0.00 -> 2.85
+      if (t < 2.85 + fade) {
+        const p = clamp01(t / 2.85);
+        const out = t > 2.85 ? clamp01(1 - (t - 2.85) / fade) : 1;
+        artS1.style.opacity = out;
+        artS1.style.transform = `scale(${lerp(1.0, 1.045, p)}) translateY(${lerp(0, -10, p)}px)`;
+
+        // Screen buzz pulse
+        const buzz1 = (t >= 0.12 && t <= 0.44) ? Math.sin((t - 0.12) * 35) : 0;
+        const buzz2 = (t >= 0.46 && t <= 0.72) ? Math.sin((t - 0.46) * 35) : 0;
+        phoneGlow.style.opacity = (0.32 + Math.abs(buzz1 + buzz2) * 0.48) * out;
+
+        const pop = easeOut((t - 0.18) / 0.45);
+        threatBubbleWrap.style.display = 'flex';
+        threatBubbleWrap.style.opacity = pop * out;
+        threatBubbleWrap.style.transform = `translateY(${lerp(22, 0, pop)}px)`;
+      }
+
+      // Scene 2: 2.85 -> 5.45
+      if (t >= 2.85 && t < 5.45 + fade) {
+        const p = clamp01((t - 2.85) / 2.60);
+        const fadeIn = clamp01((t - 2.85) / fade);
+        const fadeOut = t > 5.45 ? clamp01(1 - (t - 5.45) / fade) : 1;
+        artS2.style.opacity = fadeIn * fadeOut;
+        artS2.style.transformOrigin = '35% 52%';
+        artS2.style.transform = `scale(${lerp(1.0, 1.05, p)})`;
+      }
+
+      // Scene 3: 5.45 -> 12.40
+      if (t >= 5.45 && t < 12.40 + fade) {
+        const p = clamp01((t - 5.45) / 6.95);
+        const fadeIn = clamp01((t - 5.45) / fade);
+        const fadeOut = t > 12.40 ? clamp01(1 - (t - 12.40) / fade) : 1;
+        artS3.style.opacity = fadeIn * fadeOut;
+        artS3.style.transformOrigin = '65% 50%';
+        artS3.style.transform = `scale(${lerp(1.0, 1.055, p)}) translateX(${lerp(0, -14, p)}px)`;
+
+        if (t >= 8.35 && t < 12.40) {
+          reassurePills.style.display = 'flex';
+          pillNoMoney.style.opacity = easeOut((t - 8.35) / 0.35);
+          pillKeepChat.style.opacity = t >= 9.65 ? easeOut((t - 9.65) / 0.35) : 0;
+        }
+      }
+
+      // Scene 4: 12.40 -> 23.55
+      if (t >= 12.40 && t < 23.55 + fade) {
+        const p = clamp01((t - 12.40) / 11.15);
+        const fadeIn = clamp01((t - 12.40) / fade);
+        const fadeOut = t > 23.55 ? clamp01(1 - (t - 23.55) / fade) : 1;
+        artS4.style.opacity = fadeIn * fadeOut;
+        artS4.style.transform = `scale(${lerp(1.03, 1.0, p)})`;
+
+        if (t < 23.60) {
+          const enter = easeOut((t - 12.40) / 0.45);
+          phoneOverlay.style.display = 'flex';
+          phoneOverlay.style.opacity = enter * fadeOut;
+          phoneOverlay.style.transform = `translateY(${lerp(36, 0, enter)}px)`;
+
+          const s1 = document.getElementById('uiStep1');
+          const s2 = document.getElementById('uiStep2');
+          const s3 = document.getElementById('uiStep3');
+          const s4 = document.getElementById('uiStep4');
+          const togHideName = document.getElementById('togHideName');
+          const togFemaleAgent = document.getElementById('togFemaleAgent');
+
+          s1.className = 'ui-card' + (t >= 12.60 ? ' active' : '');
+          s2.className = 'ui-card' + (t >= 15.10 ? ' active' : '');
+          s3.className = 'ui-card' + (t >= 17.75 ? ' active' : '');
+          s4.className = 'ui-card' + (t >= 20.95 ? ' active' : '');
+
+          togHideName.className = 'toggle-pill' + (t >= 18.15 ? ' on' : '');
+          togFemaleAgent.className = 'toggle-pill' + (t >= 21.35 ? ' on' : '');
+        }
+      }
+
+      // Scene 5: 23.55 -> 26.95
+      if (t >= 23.55 && t < 26.95 + fade) {
+        const p = clamp01((t - 23.55) / 3.40);
+        const fadeIn = clamp01((t - 23.55) / fade);
+        const fadeOut = t > 26.95 ? clamp01(1 - (t - 26.95) / fade) : 1;
+        artS5.style.opacity = fadeIn * fadeOut;
+        artS5.style.transformOrigin = '50% 48%';
+        artS5.style.transform = `scale(${lerp(1.0, 1.045, p)})`;
+
+        if (t < 27.00) {
+          const pop = easeOut((t - 23.60) / 0.45);
+          confirmCardWrap.style.display = 'flex';
+          confirmCardWrap.style.opacity = pop * fadeOut;
+          confirmCardWrap.style.transform = `translateY(${lerp(20, 0, pop)}px) scale(${lerp(0.96, 1, pop)})`;
+        }
+      }
+
+      // Scene 6: 26.95 -> 33.00 End Card
+      if (t >= 26.95) {
+        const p = easeOut((t - 26.95) / 0.48);
+        endCardOverlay.style.display = 'block';
+        endCardOverlay.style.opacity = p;
+      }
+
+      // Gradual warm sunlit lighting progression & atmospheric dust motes
+      const warmAlpha = t < 5.45 ? 0 : t < 12.40 ? lerp(0, 0.55, (t - 5.45) / 6.95) : t < 26.95 ? 0.68 : 0.2;
+      warmWash.style.opacity = warmAlpha;
+      drawParticles(t, t >= 6.0 && t < 27.2 ? 0.85 : t >= 27.2 ? 0.35 : 0);
+    };
+
+    window.renderAt(0);
+  </script>
+</body>
+</html>
