@@ -62,7 +62,7 @@ export default function LegalPage() {
             <h2 style={{ color: 'var(--navy)' }}>3. गोपनीयता नीति और डेटा सुरक्षा</h2>
             <ul>
               <li><strong>आपका डेटा हमारे पास सुरक्षित है और इसका उपयोग केवल आपकी शिकायत के लिए किया जाता है।</strong></li>
-              <li><strong>निःशुल्क सेवा और कोई SMS OTP नहीं:</strong> R.A.K.S.H.A केवल मुफ़्त (₹0) फ्री-टियर सेवाओं का उपयोग करता है (कोई क्रेडिट कार्ड या पेड सेवा नहीं)। SMS OTP का उपयोग नहीं किया जाता — जब तक आप ईमेल या Instagram से सत्यापन न करें, फ़ोन नंबर "Unverified" के रूप में सहेजा जाता है।</li>
+              <li><strong>संपर्क सत्यापन:</strong> जब तक आप ईमेल या Instagram से सत्यापन न करें, फ़ोन नंबर &quot;Unverified&quot; के रूप में सहेजा जाता है।</li>
               <li><strong>नाम छिपाने की सुविधा:</strong> आप बिना अकाउंट बनाए भी शिकायत दर्ज कर सकती हैं और अपना नाम व पहचान गुप्त रख सकती हैं (केवल संपर्क माध्यम लिया जाता है ताकि हमारी टीम ज़रूरत पड़ने पर आपसे जल्दी संपर्क कर सके)।</li>
               <li><strong>स्वयं डेटा हटाने का अधिकार:</strong> आप Track Case पेज से Reference ID + PIN द्वारा कभी भी अपना पूरा केस स्थायी रूप से डिलीट कर सकती हैं।</li>
               <li><strong>लोकेशन व सुरक्षा:</strong> बिना आपकी स्पष्ट अनुमति के लोकेशन नहीं ली जाती और न ही रॉ IP पता सेव किया जाता है।</li>
@@ -102,7 +102,7 @@ export default function LegalPage() {
             <h2 style={{ color: 'var(--navy)' }}>3. Privacy Policy &amp; Data Safety</h2>
             <ul>
               <li><strong>Your data is safe with us and is used only for your complaint.</strong></li>
-              <li><strong>Zero Paid Services &amp; No SMS OTP:</strong> R.A.K.S.H.A operates strictly on free tiers with no credit card attached and stops automatically if daily free limits are reached. No SMS OTP is used; phone numbers are stored as <strong>Unverified</strong> unless verified via Email or Instagram.</li>
+              <li><strong>Contact Verification:</strong> Phone numbers are stored as <strong>Unverified</strong> unless you choose to verify via Email or Instagram.</li>
               <li><strong>Hide Name Option:</strong> You can hide your name and personal identity when filing, while sharing one contact source so our trained agents can reach out quickly if more information is needed.</li>
               <li><strong>No Unconsented Geolocation &amp; No Stored Raw IPs:</strong> Browser GPS is never requested unless you explicitly click &quot;Allow&quot; on the optional consent banner. Visit metrics do not store raw IP addresses.</li>
               <li><strong>Self-Serve Data Deletion:</strong> You can permanently delete any case anytime on the Track Case page (using your Ref ID + PIN), or permanently delete your entire account &amp; cases from My Dashboard.</li>

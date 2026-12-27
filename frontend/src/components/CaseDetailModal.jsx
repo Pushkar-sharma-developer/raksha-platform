@@ -111,7 +111,7 @@ export default function CaseDetailModal({ complaint, role, onClose, onUpdated })
                 ? `Verified via ${complaint.contactVerifiedBy === 'instagram' ? 'Instagram' : 'Email'}${
                     complaint.verifiedContactValue ? ` (${complaint.verifiedContactValue})` : ''
                   }`
-                : 'Unverified (No SMS OTP)'
+                : 'Unverified'
             ],
             ['Registered Email', complaint.anonymous ? 'Masked for Privacy' : complaint.submittedByUserId?.email || '—'],
             ['Incident Type', complaint.incidentType],

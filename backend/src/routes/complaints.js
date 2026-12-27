@@ -72,7 +72,7 @@ router.post('/verify-contact/email/start', authLimiter, async (req, res) => {
 
     if (mailRes.reason === 'free_tier_limit_reached') {
       return res.status(429).json({
-        error: 'Daily free email verification limit reached. No charges apply — you can submit your complaint with your phone saved as Unverified.',
+        error: 'Email verification is temporarily unavailable. You can still submit your complaint with your phone saved as Unverified.',
         freeTierLimitReached: true
       });
     }
@@ -80,7 +80,7 @@ router.post('/verify-contact/email/start', authLimiter, async (req, res) => {
     const payload = {
       ok: true,
       challengeToken,
-      message: 'Free verification code sent to your email.'
+      message: 'Verification code sent to your email.'
     };
     if (!env.IS_PROD && !mailRes.delivered) {
       payload.devOtp = otp;
@@ -88,7 +88,7 @@ router.post('/verify-contact/email/start', authLimiter, async (req, res) => {
     return res.json(payload);
   } catch (err) {
     console.error('[Contact Email Start Error]', redactError(err));
-    return res.status(500).json({ error: 'Could not start free email verification.' });
+    return res.status(500).json({ error: 'Could not start email verification.' });
   }
 });
 
@@ -102,7 +102,7 @@ router.post('/verify-contact/email/confirm', authLimiter, async (req, res) => {
     try {
       decoded = jwt.verify(challengeToken, env.JWT_SECRET);
     } catch {
-      return res.status(400).json({ error: 'Verification code expired. Please request a new free email code.' });
+      return res.status(400).json({ error: 'Verification code expired. Please request a new code.' });
     }
 
     if (decoded?.kind !== 'complaint_email_otp' || decoded.email !== email) {
@@ -264,7 +264,7 @@ router.post('/', optionalUserAuth, async (req, res) => {
           message: `Priority triage: ${automation.priorityLevel} (${automation.riskScore}/100).${
             requiresHumanReview ? ' Flagged for mandatory human agent review.' : ''
           }${clean.preferFemaleAgent ? ' Female agent specifically requested.' : ''} Contact verification: ${
-            contactVerificationStatus === 'verified' ? `Verified via ${contactVerifiedBy}` : 'Unverified (no SMS OTP)'
+            contactVerificationStatus === 'verified' ? `Verified via ${contactVerifiedBy}` : 'Unverified'
           }. Suggested portal track: ${automation.recommendedTrack}`,
           visibleToUser: true,
           createdAt: new Date().toISOString()

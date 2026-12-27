@@ -114,8 +114,8 @@ export default function SettingsSection({ theme, onToggleTheme, onSaved }) {
             <strong>{settings.security?.emailProvider}</strong>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--adm-border)' }}>
-            <span style={{ color: 'var(--adm-muted)' }}>Paid Services / SMS OTP</span>
-            <strong>None (100% Free Tiers Only · No Card)</strong>
+            <span style={{ color: 'var(--adm-muted)' }}>SMS / Paid Add-ons</span>
+            <strong>Disabled (Zero-Cost Safeguards Active)</strong>
           </div>
           {settings.security?.freeTierStatus?.services && (
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--adm-border)' }}>

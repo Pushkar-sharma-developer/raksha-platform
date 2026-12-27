@@ -136,7 +136,7 @@ export default function FileComplaintPage({ user }) {
       setVerifyEmail(targetEmail);
       setVerifyChallengeToken(res.challengeToken);
       setVerifyDevOtpHint(res.devOtp ? `Dev code: ${res.devOtp}` : '');
-      setVerifyStatusMsg(isHindi ? '4-अंकों का निःशुल्क कोड ईमेल पर भेजा गया।' : '4-digit free verification code sent to your email.');
+      setVerifyStatusMsg(isHindi ? '4-अंकों का सत्यापन कोड ईमेल पर भेजा गया।' : '4-digit verification code sent to your email.');
     } catch (err) {
       setVerifyErrorMsg(err.message);
     } finally {
@@ -620,8 +620,8 @@ export default function FileComplaintPage({ user }) {
                 </span>
                 <span style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>
                   {isHindi
-                    ? 'हम कोई SMS OTP या सशुल्क सेवा उपयोग नहीं करते। फ़ोन नंबर तब तक Unverified रहेगा जब तक आप ईमेल या Instagram से सत्यापन न करें।'
-                    : 'No SMS OTP is used (100% free platform). Phone numbers are saved as Unverified unless you also verify by Email or Instagram.'}
+                    ? 'फ़ोन नंबर तब तक Unverified के रूप में सहेजा जाता है जब तक आप ईमेल या Instagram से सत्यापन न करें।'
+                    : 'Phone numbers are saved as Unverified unless you also verify by Email or Instagram.'}
                 </span>
               </div>
               <button
@@ -651,7 +651,7 @@ export default function FileComplaintPage({ user }) {
                       setVerifyErrorMsg('');
                     }}
                   >
-                    {isHindi ? 'निःशुल्क ईमेल सत्यापन' : 'Verify by Email (Free)'}
+                    {isHindi ? 'ईमेल से सत्यापित करें' : 'Verify by Email'}
                   </button>
                   <button
                     type="button"
@@ -661,7 +661,7 @@ export default function FileComplaintPage({ user }) {
                       setVerifyErrorMsg('');
                     }}
                   >
-                    {isHindi ? 'Instagram से सत्यापन (Free)' : 'Verify by Instagram (Free)'}
+                    {isHindi ? 'Instagram से सत्यापित करें' : 'Verify by Instagram'}
                   </button>
                 </div>
 
@@ -693,7 +693,7 @@ export default function FileComplaintPage({ user }) {
                         disabled={verifyLoading}
                         onClick={handleSendEmailCode}
                       >
-                        {isHindi ? 'निःशुल्क कोड भेजें' : 'Send Free Code'}
+                        {isHindi ? 'कोड भेजें' : 'Send Code'}
                       </button>
                     </div>
                     {verifyDevOtpHint && (
