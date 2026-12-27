@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { LanguageProvider } from './i18n/LanguageContext';
-import { apiRequest, safeLocal } from './lib/api';
+import { LanguageProvider, useLanguage } from './i18n/LanguageContext';
+import { apiRequest, safeLocal, setClientCsrfToken } from './lib/api';
+import { applyRouteSeo } from './lib/seo';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import AuthModal from './components/AuthModal';
@@ -38,20 +39,38 @@ const LEGACY_VIEW_MAP = {
 function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { language } = useLanguage();
 
   const [authModalPane, setAuthModalPane] = useState(null);
   const [user, setUser] = useState({ authenticated: false, name: '', email: '' });
+  const [sessionReady, setSessionReady] = useState(false);
 
   // Restore user session cleanly via HttpOnly cookie probe (also initializes CSRF)
   useEffect(() => {
+    let active = true;
     apiRequest('/api/session')
       .then((res) => {
-        if (res.user?.authenticated) {
+        if (!active) return;
+        if (res?.csrfToken) setClientCsrfToken(res.csrfToken);
+        if (res?.user?.authenticated) {
           setUser({ authenticated: true, name: res.user.name || '', email: res.user.email || '' });
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setSessionReady(true);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  // Sync canonical URL, meta description, Open Graph tags, and <html lang> per route
+  useEffect(() => {
+    if (!location.pathname.startsWith('/guides')) {
+      applyRouteSeo({ pathname: location.pathname, language });
+    }
+  }, [location.pathname, language]);
 
   // Handle legacy /?view=... URLs from bookmarks or external links
   useEffect(() => {
@@ -62,8 +81,9 @@ function AppShell() {
     }
   }, [location.search, navigate]);
 
-  // Privacy-safe page visit logging (no raw IP, no personal identifiers, no background GPS)
+  // Privacy-safe page visit logging after session/CSRF bootstrap finishes
   useEffect(() => {
+    if (!sessionReady) return;
     let visitorId = safeLocal.get('raksha_visitor_id');
     if (!visitorId) {
       visitorId = `v_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
@@ -73,7 +93,7 @@ function AppShell() {
       method: 'POST',
       body: { path: location.pathname, visitorId }
     }).catch(() => {});
-  }, [location.pathname]);
+  }, [location.pathname, sessionReady]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });

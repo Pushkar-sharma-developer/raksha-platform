@@ -461,6 +461,24 @@ export const store = {
     );
   },
 
+  async listOpenAssignmentLoads() {
+    if (mode === 'mongodb') {
+      const list = await ComplaintModel.find({
+        status: { $ne: 'Resolved' },
+        assignedAgentId: { $ne: null }
+      })
+        .select({ assignedAgentId: 1, status: 1, _id: 0 })
+        .lean();
+      return list.map((c) => ({
+        assignedAgentId: c.assignedAgentId ? String(c.assignedAgentId) : null,
+        status: c.status
+      }));
+    }
+    return localDb.complaints
+      .filter((c) => c.status !== 'Resolved' && c.assignedAgentId)
+      .map((c) => ({ assignedAgentId: c.assignedAgentId, status: c.status }));
+  },
+
   async listAllComplaints(limit = 500) {
     if (mode === 'mongodb') {
       const [list, totalCount] = await Promise.all([

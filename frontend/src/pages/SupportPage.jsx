@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Copy, Share2 } from 'lucide-react';
+import { Copy, Download, FileDown, Share2 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { sectionCopy } from '../i18n/sectionCopy';
 
@@ -15,15 +15,110 @@ export default function SupportPage() {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [siteQrDataUrl, setSiteQrDataUrl] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
+  const [posterBusy, setPosterBusy] = useState(false);
+
+  const posterSiteUrl = 'https://raksha.website/?utm_source=hostel_qr&utm_medium=poster';
 
   useEffect(() => {
     QRCode.toDataURL(UPI_URI, { width: 190, margin: 1 })
       .then(setQrDataUrl)
       .catch(() => {});
-    QRCode.toDataURL('https://raksha.website', { width: 170, margin: 1 })
+    QRCode.toDataURL(posterSiteUrl, { width: 360, margin: 1 })
       .then(setSiteQrDataUrl)
       .catch(() => {});
   }, []);
+
+  function downloadQrPng() {
+    if (!siteQrDataUrl) return;
+    const link = document.createElement('a');
+    link.href = siteQrDataUrl;
+    link.download = 'raksha-website-qr.png';
+    link.click();
+  }
+
+  async function downloadA4PosterPdf() {
+    if (!siteQrDataUrl || posterBusy) return;
+    setPosterBusy(true);
+    try {
+      const { jsPDF } = await import('jspdf');
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const W = 210;
+
+      // Clean Navy Header
+      doc.setFillColor(18, 30, 56);
+      doc.rect(0, 0, W, 48, 'F');
+      doc.setFillColor(14, 124, 123);
+      doc.rect(0, 48, W, 3, 'F');
+
+      doc.setTextColor(143, 212, 200);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text('CONFIDENTIAL CYBER HELP  |  FREE SERVICE  |  INDIA', W / 2, 16, { align: 'center' });
+
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(28);
+      doc.text('R.A.K.S.H.A', W / 2, 30, { align: 'center' });
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10.5);
+      doc.text('Reporting Assistance for Kids, Survivors, Harassment & Abuse', W / 2, 39, { align: 'center' });
+
+      // Main Headline
+      doc.setTextColor(18, 30, 56);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(21);
+      doc.text('Online Blackmail ya Photo Leak ki Dhamki?', W / 2, 70, { align: 'center' });
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(13);
+      doc.setTextColor(55, 65, 81);
+      doc.text('Darro mat. Galti aapki nahi hai. Chup mat raho.', W / 2, 80, { align: 'center' });
+
+      // Bullet guidance box
+      doc.setFillColor(246, 248, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(20, 92, 170, 52, 3, 3, 'FD');
+
+      doc.setTextColor(18, 30, 56);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.text('Important Immediate Steps:', 28, 104);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(11);
+      doc.setTextColor(31, 41, 55);
+      doc.text('1. Never pay the blackmailer - payment does not stop demands.', 28, 114);
+      doc.text('2. Do NOT delete chats, call logs, or account links (preserve proof).', 28, 123);
+      doc.text('3. Hide your real name if needed - talk in Hindi, English, or Hinglish.', 28, 132);
+      doc.text('4. Female agent option & StopNCII photo takedown guidance available.', 28, 141);
+
+      // QR Centerpiece
+      doc.setDrawColor(14, 124, 123);
+      doc.setLineWidth(0.6);
+      doc.roundedRect(62, 155, 86, 98, 4, 4, 'S');
+      doc.addImage(siteQrDataUrl, 'PNG', 73, 163, 64, 64);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.setTextColor(14, 124, 123);
+      doc.text('SCAN OR VISIT:', W / 2, 236, { align: 'center' });
+      doc.setFontSize(15);
+      doc.setTextColor(18, 30, 56);
+      doc.text('raksha.website', W / 2, 245, { align: 'center' });
+
+      // Emergency Helpline Footer Band
+      doc.setFillColor(217, 166, 65);
+      doc.roundedRect(20, 263, 170, 20, 3, 3, 'F');
+      doc.setTextColor(58, 44, 12);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.text('National Cyber Helpline: 1930   |   Emergency: 112   |   cybercrime.gov.in', W / 2, 275.5, { align: 'center' });
+
+      doc.save('RAKSHA-Hostel-Campus-Awareness-Poster.pdf');
+    } finally {
+      setPosterBusy(false);
+    }
+  }
 
   function copy(key, text) {
     navigator.clipboard?.writeText(text).then(() => {
@@ -33,10 +128,12 @@ export default function SupportPage() {
   }
 
   const whatsappShareText =
-    'Agar koi aapko online blackmail kar raha hai, private photos leak karne ki dhamki de raha hai, ya cyber harassment ho raha hai — aap akele nahi ho.\n\nR.A.K.S.H.A ek bilkul FREE aur confidential platform hai jahan aap bina dar ke Hindi/English/Hinglish mein trained agents se madad le sakte ho: https://raksha.website';
+    language === 'hi'
+      ? 'अगर कोई आपको ऑनलाइन ब्लैकमेल कर रहा है, प्राइवेट फ़ोटो लीक करने की धमकी दे रहा है या साइबर उत्पीड़न हो रहा है — आप अकेले नहीं हैं।\n\nR.A.K.S.H.A एक बिल्कुल मुफ़्त और गोपनीय सहायता प्लेटफ़ॉर्म है जहाँ आप हिंदी/अंग्रेज़ी में प्रशिक्षित एजेंट से मदद ले सकते हैं: https://raksha.website/?utm_source=whatsapp_share\nआपातकालीन साइबर हेल्पलाइन: 1930'
+      : 'Agar koi aapko online blackmail kar raha hai, private photos leak karne ki dhamki de raha hai, ya cyber harassment ho raha hai — aap akele nahi ho.\n\nR.A.K.S.H.A ek bilkul FREE aur confidential platform hai jahan aap bina dar ke Hindi/English/Hinglish mein trained agents se madad le sakte ho: https://raksha.website/?utm_source=whatsapp_share\nNational Cyber Helpline: 1930';
 
   const instagramBioText =
-    'Free & confidential help against cyber blackmail, leaked/morphed photos & online harassment in India (Hindi/English). Talk to our trained agents: https://raksha.website';
+    'Free & confidential help against cyber blackmail, leaked/morphed photos & online harassment in India (Hindi/English/Hinglish). Talk to trained agents: https://raksha.website/?utm_source=ig_share';
 
   return (
     <div className="page-container">
@@ -95,6 +192,11 @@ export default function SupportPage() {
             <a href={UPI_URI} className="btn btn-primary" style={{ width: '100%' }}>
               {isHi ? 'UPI ऐप से भुगतान करें' : 'Pay via UPI App'}
             </a>
+            <p style={{ fontSize: 11.5, color: 'var(--text-muted)', margin: '10px 0 0', lineHeight: 1.5 }}>
+              {isHi
+                ? 'नोट: यह स्वैच्छिक व्यक्तिगत सहयोग है (संस्थापक होस्टिंग व टूल खर्च हेतु; 80G कर-छूट लागू नहीं)। संस्थागत/CSR साझेदारी के लिए अलग अनुबंध होता है।'
+                : 'Note: Voluntary personal contribution toward hosting/API costs (non-80G tax-exempt; CSR/NGO grants require separate institutional onboarding).'}
+            </p>
           </div>
 
           <div className="card">
@@ -125,15 +227,31 @@ export default function SupportPage() {
             </div>
 
             {siteQrDataUrl && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14, background: '#F8FAFC', border: '1px solid var(--border)', borderRadius: 10, padding: 12 }}>
-                <img src={siteQrDataUrl} alt="raksha.website QR code" style={{ width: 78, height: 78, borderRadius: 6 }} />
-                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                  <strong style={{ color: 'var(--navy)', display: 'block' }}>
-                    {isHi ? 'कॉलेज / हॉस्टल नोटिसबोर्ड के लिए QR प्रिंट करें' : 'Print for College / Hostel Noticeboards'}
-                  </strong>
-                  {isHi
-                    ? 'यह QR कोड (raksha.website) छात्रावास और कॉलेजों में जागरूकता के लिए लगाएं।'
-                    : "Save this QR code (raksha.website) for girls' hostels, campus wellness rooms, and awareness drives."}
+              <div style={{ background: '#F8FAFC', border: '1px solid var(--border)', borderRadius: 10, padding: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12 }}>
+                  <img src={siteQrDataUrl} alt="raksha.website QR code" style={{ width: 84, height: 84, borderRadius: 6 }} />
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                    <strong style={{ color: 'var(--navy)', display: 'block', marginBottom: 2 }}>
+                      {isHi ? 'कॉलेज / हॉस्टल नोटिसबोर्ड के लिए QR और पोस्टर' : 'Print QR or A4 Poster for College / Hostel Noticeboards'}
+                    </strong>
+                    {isHi
+                      ? 'यह QR कोड (raksha.website) और मुफ़्त A4 पोस्टर छात्रावास, स्कूल और कॉलेजों में जागरूकता के लिए प्रिंट करें।'
+                      : "Download high-res QR or printable A4 awareness poster for girls' hostels, campus wellness rooms, and awareness drives."}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button type="button" className="btn btn-outline" style={{ fontSize: 12.5, padding: '6px 12px' }} onClick={downloadQrPng}>
+                    <Download size={14} /> {isHi ? 'QR PNG डाउनलोड करें' : 'Download QR PNG'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ fontSize: 12.5, padding: '6px 12px' }}
+                    onClick={downloadA4PosterPdf}
+                    disabled={posterBusy}
+                  >
+                    <FileDown size={14} /> {posterBusy ? (isHi ? 'बन रहा है...' : 'Generating...') : isHi ? 'A4 पोस्टर PDF डाउनलोड करें' : 'Download A4 Poster PDF'}
+                  </button>
                 </div>
               </div>
             )}

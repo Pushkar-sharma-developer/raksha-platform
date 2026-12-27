@@ -71,8 +71,8 @@ export default function TeamPage() {
         {agents.length === 0 ? (
           <div className="card" style={{ color: 'var(--text-muted)', fontSize: 14 }}>
             {isHi
-              ? 'प्रशिक्षित एजेंट्स को एडमिन पैनल के माध्यम से जोड़ा जा सकता है। तब तक संस्थापक स्वयं मामलों की देखरेख कर रहे हैं।'
-              : 'Trained support agents can be added from the Admin Console under Team & Agents. Meanwhile, leadership actively oversees incoming reports.'}
+              ? 'हमारे प्रशिक्षित सहायता समन्वयक और संस्थापक नेतृत्व सभी शिकायतों की व्यक्तिगत रूप से देखरेख करते हैं।'
+              : 'Our founder leadership and vetted support coordinators actively oversee incoming reports while we expand our trained responder roster.'}
           </div>
         ) : (
           <div className="grid-3">

@@ -190,15 +190,15 @@ router.post('/', optionalUserAuth, async (req, res) => {
     const trackingPin = generateNumericCode(6);
     const trackingPinHash = hashPin(trackingPin);
 
-    const [agents, allComplaintsObj, settings] = await Promise.all([
+    const [agents, openAssignments, settings] = await Promise.all([
       store.listAgents(),
-      store.listAllComplaints(500),
+      store.listOpenAssignmentLoads(),
       store.getSettings()
     ]);
 
     const autoPick =
       settings.autoAssignEnabled !== false
-        ? pickAutoAssignedAgent(agents, allComplaintsObj.complaints || [], {
+        ? pickAutoAssignedAgent(agents, openAssignments, {
             preferFemaleAgent: clean.preferFemaleAgent
           })
         : { agent: null, reason: '' };

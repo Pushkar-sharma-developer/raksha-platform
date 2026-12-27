@@ -2,5 +2,6 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /agent
+Disallow: /dashboard
 
 Sitemap: https://raksha.website/sitemap.xml

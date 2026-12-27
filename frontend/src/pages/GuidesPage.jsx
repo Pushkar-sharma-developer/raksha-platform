@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { safetyGuides } from '../data/guides';
 import { useLanguage } from '../i18n/LanguageContext';
 import { sectionCopy } from '../i18n/sectionCopy';
+import { applyRouteSeo } from '../lib/seo';
 
 export default function GuidesPage() {
   const { slug } = useParams();
@@ -15,14 +16,23 @@ export default function GuidesPage() {
 
   useEffect(() => {
     if (activeLoc) {
-      document.title = `${activeLoc.title} | R.A.K.S.H.A`;
+      applyRouteSeo({
+        pathname: `/guides/${activeGuide.slug}`,
+        title: `${activeLoc.title} | R.A.K.S.H.A`,
+        description: activeLoc.dek,
+        language
+      });
     } else {
-      document.title = isHi ? 'सुरक्षा गाइड और कानूनी अधिकार | R.A.K.S.H.A' : 'Safety Guides & Legal Rights — Cyber Harassment Help | R.A.K.S.H.A';
+      applyRouteSeo({
+        pathname: '/guides',
+        title: isHi ? 'सुरक्षा गाइड और कानूनी अधिकार | R.A.K.S.H.A' : 'Safety Guides & Legal Rights — Cyber Harassment Help | R.A.K.S.H.A',
+        description: isHi
+          ? 'ऑनलाइन ब्लैकमेल, मॉर्फ्ड फ़ोटो, सेक्सटॉर्शन और भारत के साइबर कानूनों पर मुफ़्त हिंदी व अंग्रेज़ी सुरक्षा गाइड।'
+          : 'Free safety guides on online blackmail, morphed photos, hacked Instagram accounts, StopNCII takedowns, and Indian cyber laws.',
+        language
+      });
     }
-    return () => {
-      document.title = 'R.A.K.S.H.A — Confidential Cyber Harassment & Sextortion Support (India)';
-    };
-  }, [activeLoc, isHi]);
+  }, [activeGuide, activeLoc, isHi, language]);
 
   if (slug && activeGuide && activeLoc) {
     const related = safetyGuides.filter((g) => g.slug !== activeGuide.slug).slice(0, 3);
