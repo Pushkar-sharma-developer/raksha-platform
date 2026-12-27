@@ -4,8 +4,8 @@ import { CheckCircle2, Copy, Download, ExternalLink, Lock, PhoneCall, ShieldAler
 import { apiRequest } from '../lib/api';
 import { useLanguage } from '../i18n/LanguageContext';
 import { sectionCopy } from '../i18n/sectionCopy';
-import { downloadTextFile } from '../lib/security';
 import SuspectProfilePreview from '../components/SuspectProfilePreview';
+import ComplaintReceipt from '../components/ComplaintReceipt';
 
 const INCIDENT_TYPES = [
   { value: 'Blackmail / sextortion', hi: 'ब्लैकमेल / सेक्सटॉर्शन' },
@@ -81,12 +81,14 @@ export default function FileComplaintPage({ user }) {
   const [assistanceMode, setAssistanceMode] = useState('agent_assisted');
   const [isMinor, setIsMinor] = useState(false);
   const [name, setName] = useState('');
+  const [victimCityState, setVictimCityState] = useState('');
   const [contactType, setContactType] = useState('whatsapp');
   const [contact, setContact] = useState('');
   const [incidentType, setIncidentType] = useState(() => searchParams.get('type') || '');
   const [platformCategory, setPlatformCategory] = useState('Instagram');
   const [platformOther, setPlatformOther] = useState('');
   const [suspectIdentifier, setSuspectIdentifier] = useState('');
+  const [suspectProfileUrl, setSuspectProfileUrl] = useState('');
   const [suspectRealName, setSuspectRealName] = useState('');
   const [realNameUnknown, setRealNameUnknown] = useState(false);
   const [suspectOtherDetails, setSuspectOtherDetails] = useState('');
@@ -302,6 +304,7 @@ export default function FileComplaintPage({ user }) {
           consentAccepted: true,
           authorizationAccepted,
           name: anonymous ? '' : name.trim(),
+          victimCityState: anonymous ? '' : victimCityState.trim(),
           contactType,
           contact: contact.trim(),
           contactVerificationToken: contactVerification?.verificationToken || '',
@@ -315,6 +318,7 @@ export default function FileComplaintPage({ user }) {
           suspectInfo: {
             identifier: suspectIdentifier.trim(),
             handle: suspectIdentifier.trim(),
+            profileUrl: suspectProfileUrl.trim(),
             realName: realNameUnknown ? "I don't know" : suspectRealName.trim(),
             realNameUnknown,
             otherDetails: suspectOtherDetails.trim(),
@@ -335,22 +339,6 @@ export default function FileComplaintPage({ user }) {
   if (result) {
     const packet = result.automation?.portalPacket || {};
     const drafts = result.automation?.takedownDrafts || [];
-    const receiptText = [
-      'R.A.K.S.H.A CONFIDENTIAL CASE RECEIPT',
-      `Reference ID: ${result.refId}`,
-      `Secret Tracking PIN: ${result.trackingPin}`,
-      `Status: ${result.status}`,
-      `Priority Level: ${result.automation?.priorityLevel} (${result.automation?.riskScore}/100)`,
-      `Recommended Cyber Crime Portal Track: ${packet.recommendedTrack}`,
-      '',
-      '--- PART 1: INCIDENT DETAILS (Copy to cybercrime.gov.in) ---',
-      packet.part1IncidentDetails || '',
-      '',
-      '--- PART 2: SUSPECT DETAILS ---',
-      packet.part2SuspectDetails || '',
-      '',
-      'Your data is safe with us and is used only for your complaint.'
-    ].join('\n');
 
     return (
       <div className="page-container">
@@ -360,7 +348,7 @@ export default function FileComplaintPage({ user }) {
             <h1 style={{ margin: '0 0 6px', color: 'var(--navy)' }}>{c.confirmTitle}</h1>
             <p style={{ color: 'var(--text-muted)', margin: '0 0 18px' }}>{c.confirmSub}</p>
 
-            <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 18 }}>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 12 }}>
               <div style={{ background: 'var(--navy)', color: '#fff', padding: '12px 22px', borderRadius: 10 }}>
                 <div style={{ fontSize: 11, color: '#9FB4CE', textTransform: 'uppercase' }}>Reference ID</div>
                 <div className="mono" style={{ fontSize: 21, fontWeight: 700, letterSpacing: '0.06em' }}>
@@ -383,6 +371,34 @@ export default function FileComplaintPage({ user }) {
               </div>
             </div>
 
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 14px' }}>
+              {isHindi
+                ? 'यह 6-अंकों का PIN अलग से सुरक्षित रखें — सुरक्षा के लिए यह नीचे दी गई डाउनलोड पावती में नहीं छापा जाता।'
+                : 'Save your 6-digit Tracking PIN privately above — for your security, it is never printed on your acknowledgement receipt.'}
+            </p>
+
+            <div className="disclaimer-banner" style={{ textAlign: 'left', marginBottom: 14, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ flex: '1 1 260px' }}>
+                <strong>
+                  {isHindi
+                    ? 'हमारे एजेंट को सूचना भेज दी गई है और जवाब देने में थोड़ा समय लग सकता है।'
+                    : 'Our agent team has been notified and may take some time to review and respond.'}
+                </strong>
+                <div style={{ fontSize: 12, marginTop: 3 }}>
+                  {result.hasVerifiedEmail
+                    ? isHindi
+                      ? 'सत्यापित ईमेल पर आपकी पावती भेजी जा रही है। नीचे से PDF भी डाउनलोड कर सकते हैं।'
+                      : 'A copy of your acknowledgement receipt is also being emailed to your verified email address.'
+                    : isHindi
+                    ? 'कोई सत्यापित ईमेल लिंक नहीं है — कृपया नीचे से अपनी पावती देखें और PDF डाउनलोड करें।'
+                    : 'No verified email is linked — your acknowledgement receipt is ready below with a Download PDF button.'}
+                </div>
+              </div>
+              <a href="tel:1930" className="btn btn-primary" style={{ padding: '7px 12px', fontSize: 12 }}>
+                <PhoneCall size={14} /> {isHindi ? '1930 हेल्पलाइन' : 'Helpline 1930'}
+              </a>
+            </div>
+
             {result.automation?.assignedReason && (
               <div className="safety-banner" style={{ textAlign: 'left', marginBottom: 16 }}>
                 <strong>Agent Assignment:</strong> {result.automation.assignedReason}
@@ -397,18 +413,20 @@ export default function FileComplaintPage({ user }) {
               >
                 <Copy size={15} /> {copied === 'receipt' ? 'Copied Ref + PIN!' : 'Copy Ref ID + PIN'}
               </button>
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={() => downloadTextFile(`RAKSHA-${result.refId}.txt`, receiptText)}
-              >
-                <Download size={15} /> Download Safe Receipt (.txt)
-              </button>
+              <a className="btn btn-outline" href="#acknowledgement-receipt">
+                <Download size={15} /> {isHindi ? 'पावती / PDF देखें' : 'View Receipt / PDF'}
+              </a>
               <Link className="btn btn-gold" to={`/track?ref=${encodeURIComponent(result.refId)}`}>
                 {isHindi ? 'केस ट्रैक करें →' : 'Open Case Tracker →'}
               </Link>
             </div>
           </div>
+
+          {result.receipt && (
+            <div id="acknowledgement-receipt" style={{ marginBottom: 22 }}>
+              <ComplaintReceipt receipt={result.receipt} />
+            </div>
+          )}
 
           <div className="card" style={{ marginBottom: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -553,9 +571,20 @@ export default function FileComplaintPage({ user }) {
           </label>
 
           {!anonymous && (
-            <div className="field">
-              <label>{c.nameLabel}</label>
-              <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={c.namePlaceholder} />
+            <div className="form-grid">
+              <div className="field">
+                <label>{c.nameLabel}</label>
+                <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={c.namePlaceholder} />
+              </div>
+              <div className="field">
+                <label>{isHindi ? 'आपका शहर / राज्य (वैकल्पिक)' : 'Your City / State (Optional)'}</label>
+                <input
+                  type="text"
+                  value={victimCityState}
+                  onChange={(e) => setVictimCityState(e.target.value)}
+                  placeholder={isHindi ? 'उदा. पटना, बिहार' : 'e.g. Jaipur, Rajasthan'}
+                />
+              </div>
             </div>
           )}
 
@@ -811,15 +840,26 @@ export default function FileComplaintPage({ user }) {
           )}
 
           {/* Item 5: Suspect Identifier, Real Name / I Don't Know, Deleted/Blocked */}
-          <div className="field">
-            <label>{c.suspectIdLabels[platformCategory] || c.suspectIdLabels.Other}</label>
-            <input
-              type="text"
-              value={suspectIdentifier}
-              onChange={(e) => setSuspectIdentifier(e.target.value)}
-              placeholder={c.suspectIdPlaceholders[platformCategory] || c.suspectIdPlaceholders.Other}
-              required
-            />
+          <div className="form-grid">
+            <div className="field">
+              <label>{c.suspectIdLabels[platformCategory] || c.suspectIdLabels.Other}</label>
+              <input
+                type="text"
+                value={suspectIdentifier}
+                onChange={(e) => setSuspectIdentifier(e.target.value)}
+                placeholder={c.suspectIdPlaceholders[platformCategory] || c.suspectIdPlaceholders.Other}
+                required
+              />
+            </div>
+            <div className="field">
+              <label>{isHindi ? 'संदिग्ध प्रोफ़ाइल लिंक (वैकल्पिक)' : 'Suspect profile link (Optional)'}</label>
+              <input
+                type="url"
+                value={suspectProfileUrl}
+                onChange={(e) => setSuspectProfileUrl(e.target.value)}
+                placeholder="https://instagram.com/username"
+              />
+            </div>
           </div>
 
           {/* Item 2: Suspect Profile Preview (Strictly inside complaint form only — zero scraping APIs) */}

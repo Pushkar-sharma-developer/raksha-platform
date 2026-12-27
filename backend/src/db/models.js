@@ -77,6 +77,7 @@ const complaintSchema = new mongoose.Schema({
   },
   preferredLanguage: { type: String, enum: ['en', 'hi', 'hinglish'], default: 'en' },
   name: { type: String, default: '' },
+  victimCityState: { type: String, default: '' },
   contactType: {
     type: String,
     enum: ['phone', 'whatsapp', 'email', 'instagram', 'telegram', 'other'],
@@ -122,6 +123,7 @@ const complaintSchema = new mongoose.Schema({
     enum: ['Pending Review', 'Under Investigation', 'Filed with Portal', 'Resolved'],
     default: 'Pending Review'
   },
+  lastNotifiedStatus: { type: String, default: '' },
   takedownChecklist: {
     evidenceSaved: { type: Boolean, default: false },
     stopNciiDone: { type: Boolean, default: false },
@@ -151,6 +153,7 @@ const chatSessionSchema = new mongoose.Schema({
   assignedStaffKey: { type: String, default: null },
   assignedAgentId: { type: String, default: null },
   assignedAgentName: { type: String, default: null },
+  adminNotifiedAt: { type: Date, default: null },
   messages: {
     type: [
       {
@@ -231,11 +234,33 @@ const platformSettingsSchema = new mongoose.Schema({
   updatedAt: { type: Date, default: Date.now }
 });
 
+const emailQueueSchema = new mongoose.Schema({
+  dedupeKey: { type: String, required: true, unique: true, index: true },
+  kind: {
+    type: String,
+    enum: ['victim_receipt', 'victim_status', 'admin_complaint', 'admin_chat'],
+    required: true
+  },
+  toEmail: { type: String, required: true },
+  toName: { type: String, default: '' },
+  subject: { type: String, required: true },
+  htmlContent: { type: String, required: true },
+  textContent: { type: String, required: true },
+  status: { type: String, enum: ['pending', 'sent', 'failed'], default: 'pending', index: true },
+  attempts: { type: Number, default: 0 },
+  lastReason: { type: String, default: '' },
+  nextAttemptAt: { type: Date, default: Date.now, index: true },
+  sentAt: { type: Date, default: null },
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now }
+});
+
 export const UserModel = mongoose.models.User || mongoose.model('User', userSchema);
 export const AgentModel = mongoose.models.Agent || mongoose.model('Agent', agentSchema);
 export const AssociateModel = mongoose.models.Associate || mongoose.model('Associate', associateSchema);
 export const ComplaintModel = mongoose.models.Complaint || mongoose.model('Complaint', complaintSchema);
 export const ChatSessionModel = mongoose.models.ChatSession || mongoose.model('ChatSession', chatSessionSchema);
+export const EmailQueueModel = mongoose.models.EmailQueue || mongoose.model('EmailQueue', emailQueueSchema);
 export const VisitModel = mongoose.models.Visit || mongoose.model('Visit', visitSchema);
 export const PreciseLocationModel =
   mongoose.models.PreciseLocation || mongoose.model('PreciseLocation', preciseLocationSchema);

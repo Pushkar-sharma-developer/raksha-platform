@@ -15,6 +15,7 @@ import adminRoutes from './routes/admin.js';
 import chatRoutes from './routes/chat.js';
 import analyticsRoutes from './routes/analytics.js';
 import { setupChatSocket } from './sockets/chatSocket.js';
+import { startEmailRetryWorker } from './services/email.js';
 
 export function createRakshaServer() {
   const app = express();
@@ -115,6 +116,7 @@ if (isDirectRun) {
   const { server } = createRakshaServer();
   initDatabase()
     .then(() => {
+      startEmailRetryWorker();
       server.listen(env.PORT, () => {
         console.log(`[R.A.K.S.H.A Backend] Listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
       });

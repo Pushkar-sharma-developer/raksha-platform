@@ -4,6 +4,7 @@ import { CheckSquare, Copy, Search, Trash2 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useLanguage } from '../i18n/LanguageContext';
 import { sectionCopy } from '../i18n/sectionCopy';
+import ComplaintReceipt from '../components/ComplaintReceipt';
 
 const STATUS_CLASS = {
   'Pending Review': 'status-pending',
@@ -193,6 +194,8 @@ export default function TrackCasePage() {
                 </div>
               </div>
             </div>
+
+            {caseData.receipt && <ComplaintReceipt receipt={caseData.receipt} />}
 
             <div className="card">
               <h3 style={{ margin: '0 0 12px', color: 'var(--navy)', display: 'flex', alignItems: 'center', gap: 8 }}>

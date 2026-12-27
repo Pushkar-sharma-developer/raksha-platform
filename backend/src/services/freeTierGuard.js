@@ -20,8 +20,36 @@ const state = {
     email: env.FREE_EMAIL_DAILY_LIMIT,
     gemini: env.FREE_GEMINI_DAILY_LIMIT,
     groq: env.FREE_GROQ_DAILY_LIMIT
-  }
+  },
+  adminAlertsByActor: new Map()
 };
+
+const ADMIN_ALERT_WINDOW_MS = 60 * 60 * 1000;
+const ADMIN_ALERT_MAX_PER_WINDOW = {
+  complaint: 3,
+  chat: 2
+};
+
+export function canNotifyAdminForActor(kind, actorKey = 'anon') {
+  const bucketKey = `${kind}:${String(actorKey || 'anon')}`;
+  const now = Date.now();
+  const limit = ADMIN_ALERT_MAX_PER_WINDOW[kind] || 2;
+  const prev = (state.adminAlertsByActor.get(bucketKey) || []).filter((ts) => now - ts < ADMIN_ALERT_WINDOW_MS);
+  if (prev.length >= limit) {
+    state.adminAlertsByActor.set(bucketKey, prev);
+    return false;
+  }
+  prev.push(now);
+  state.adminAlertsByActor.set(bucketKey, prev);
+  if (state.adminAlertsByActor.size > 1000) {
+    for (const [k, list] of state.adminAlertsByActor.entries()) {
+      if (!list.some((ts) => now - ts < ADMIN_ALERT_WINDOW_MS)) {
+        state.adminAlertsByActor.delete(k);
+      }
+    }
+  }
+  return true;
+}
 
 function rolloverIfNeeded() {
   const today = getUtcDateKey();
@@ -94,4 +122,5 @@ export function resetFreeTierForTests(limitOverrides = {}) {
     gemini: limitOverrides.gemini ?? env.FREE_GEMINI_DAILY_LIMIT,
     groq: limitOverrides.groq ?? env.FREE_GROQ_DAILY_LIMIT
   };
+  state.adminAlertsByActor.clear();
 }

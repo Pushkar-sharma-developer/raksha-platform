@@ -89,7 +89,9 @@ export function validateComplaintInput(body = {}) {
     : 'Recent';
 
   const suspectProfileUrlRaw = cleanString(body.suspectInfo?.profileUrl, 500);
-  const suspectProfileUrl = suspectProfileUrlRaw ? safeHttpUrl(suspectProfileUrlRaw) : '';
+  const inferredUrl =
+    !suspectProfileUrlRaw && /^https?:\/\//i.test(suspectIdentifier) ? safeHttpUrl(suspectIdentifier) : '';
+  const suspectProfileUrl = suspectProfileUrlRaw ? safeHttpUrl(suspectProfileUrlRaw) : inferredUrl;
   if (suspectProfileUrlRaw && !suspectProfileUrl) {
     return { error: 'Suspect profile link must start with http:// or https://.' };
   }
@@ -104,6 +106,7 @@ export function validateComplaintInput(body = {}) {
       authorizationAccepted,
       preferredLanguage,
       name: anonymous ? '' : cleanString(body.name, 120),
+      victimCityState: anonymous ? '' : cleanString(body.victimCityState, 120),
       contactType,
       contact,
       incidentType,

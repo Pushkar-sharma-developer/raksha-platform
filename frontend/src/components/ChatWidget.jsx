@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Headphones, MessageCircle, Send, X } from 'lucide-react';
+import { Headphones, LifeBuoy, MessageCircle, Send, X } from 'lucide-react';
 import { apiRequest, createRoleSocket } from '../lib/api';
 import { useLanguage } from '../i18n/LanguageContext';
 
@@ -8,6 +8,7 @@ const CHAT_TEXT = {
   en: {
     talkToAi: 'Talk to AI',
     talkToAgent: 'Talk to Agent',
+    helpLabel: 'Help',
     headerTitle: 'R.A.K.S.H.A Support',
     aiSub: 'AI Assistant (English / Hindi / Hinglish)',
     waitingSub: 'Waiting for a trained human agent...',
@@ -20,6 +21,7 @@ const CHAT_TEXT = {
   hi: {
     talkToAi: 'AI से बात करें',
     talkToAgent: 'एजेंट से बात करें',
+    helpLabel: 'मदद',
     headerTitle: 'R.A.K.S.H.A सहायता',
     aiSub: 'AI सहायक (हिंदी / अंग्रेज़ी / हिंग्लिश)',
     waitingSub: 'प्रशिक्षित एजेंट से जुड़ने की प्रतीक्षा...',
@@ -32,6 +34,7 @@ const CHAT_TEXT = {
   hinglish: {
     talkToAi: 'Talk to AI',
     talkToAgent: 'Talk to Agent',
+    helpLabel: 'Help',
     headerTitle: 'R.A.K.S.H.A Support',
     aiSub: 'AI Assistant (EN / HI / Hinglish)',
     waitingSub: 'Trained human agent ka wait ho raha hai...',
@@ -59,6 +62,11 @@ export default function ChatWidget() {
   const navigate = useNavigate();
 
   const [open, setOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [chatMode, setChatMode] = useState('ai'); // ai | waiting | live
   const [connState, setConnState] = useState('idle');
   const [input, setInput] = useState('');
@@ -69,6 +77,77 @@ export default function ChatWidget() {
 
   const socketRef = useRef(null);
   const bodyRef = useRef(null);
+  const mobileWrapRef = useRef(null);
+
+  useEffect(() => {
+    function isTextInputFocused() {
+      const el = document.activeElement;
+      if (!el || el.closest?.('.mobile-help-wrap')) return false;
+      const tag = (el.tagName || '').toLowerCase();
+      if (tag === 'textarea' || tag === 'select' || el.isContentEditable) return true;
+      if (tag === 'input') {
+        const type = (el.getAttribute('type') || 'text').toLowerCase();
+        return !['checkbox', 'radio', 'file', 'button', 'submit', 'reset', 'hidden'].includes(type);
+      }
+      return false;
+    }
+
+    function updateKeyboardState() {
+      const mobileViewport = window.innerWidth < 768;
+      setIsMobile(mobileViewport);
+      if (!mobileViewport) {
+        setKeyboardOpen(false);
+        setMobileMenuOpen(false);
+        return;
+      }
+      const vv = window.visualViewport;
+      const viewportShrunk = Boolean(vv && vv.height < window.innerHeight * 0.78);
+      const nextOpen = viewportShrunk || isTextInputFocused();
+      setKeyboardOpen(nextOpen);
+      if (nextOpen) setMobileMenuOpen(false);
+    }
+
+    let blurTimer = null;
+    function handleFocusOut() {
+      clearTimeout(blurTimer);
+      blurTimer = setTimeout(updateKeyboardState, 120);
+    }
+
+    updateKeyboardState();
+    window.addEventListener('resize', updateKeyboardState);
+    window.visualViewport?.addEventListener('resize', updateKeyboardState);
+    document.addEventListener('focusin', updateKeyboardState);
+    document.addEventListener('focusout', handleFocusOut);
+    return () => {
+      clearTimeout(blurTimer);
+      window.removeEventListener('resize', updateKeyboardState);
+      window.visualViewport?.removeEventListener('resize', updateKeyboardState);
+      document.removeEventListener('focusin', updateKeyboardState);
+      document.removeEventListener('focusout', handleFocusOut);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    function handleOutside(e) {
+      if (mobileWrapRef.current && !mobileWrapRef.current.contains(e.target)) {
+        setMobileMenuOpen(false);
+      }
+    }
+    function handleEsc(e) {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    }
+    document.addEventListener('pointerdown', handleOutside);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside);
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
     setMessages((prev) =>
@@ -249,6 +328,7 @@ export default function ChatWidget() {
   }
 
   async function handleTalkToAgent() {
+    setMobileMenuOpen(false);
     setOpen(true);
     if (chatMode === 'live' || chatMode === 'waiting') return;
     try {
@@ -268,8 +348,10 @@ export default function ChatWidget() {
           sender: 'bot',
           text:
             language === 'hi'
-              ? 'आपका अनुरोध हमारे प्रशिक्षित ह्यूमन एजेंट्स को भेज दिया गया है। कृपया इसी टैब पर रहें — जल्द ही एजेंट जुड़ेंगे।'
-              : 'Your request is queued for our trained human agents. Keep this tab open — an agent will join shortly.'
+              ? 'हमारे प्रशिक्षित ह्यूमन एजेंट को सूचना भेज दी गई है और जुड़ने में थोड़ा समय लग सकता है। कृपया यही टैब खुला रखें। अत्यावश्यक सहायता या वित्तीय धोखाधड़ी के लिए Cyber Crime Helpline **1930** (या खतरे में **112**) पर कॉल करें।'
+              : language === 'hinglish'
+              ? 'Humare trained human agent ko notify kar diya gaya hai aur judne mein thoda samay lag sakta hai. Yeh tab khula rakhein. Urgent help ke liye Cyber Crime Helpline **1930** (ya khatre mein **112**) par call karein.'
+              : 'Our trained human agent has been notified and may take some time to respond. Keep this tab open. If this is urgent or involves money loss, call the National Cyber Crime Helpline **1930** (or **112** in immediate danger).'
         });
       });
     } catch {
@@ -283,25 +365,75 @@ export default function ChatWidget() {
 
   return (
     <>
-      <div className="floating-support-dock" role="region" aria-label="Quick support actions">
-        <button
-          type="button"
-          className="support-dock-btn ai-btn"
-          onClick={() => setOpen((v) => !v)}
-        >
-          <MessageCircle size={18} />
-          <span>{copy.talkToAi}</span>
-        </button>
+      {!isMobile && (
+        <div className="floating-support-dock desktop-only-dock" role="region" aria-label="Quick support actions">
+          <button
+            type="button"
+            className="support-dock-btn ai-btn"
+            onClick={() => setOpen((v) => !v)}
+          >
+            <MessageCircle size={18} />
+            <span>{copy.talkToAi}</span>
+          </button>
 
-        <button
-          type="button"
-          className="support-dock-btn agent-btn"
-          onClick={handleTalkToAgent}
-        >
-          <Headphones size={18} />
-          <span>{copy.talkToAgent}</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            className="support-dock-btn agent-btn"
+            onClick={handleTalkToAgent}
+          >
+            <Headphones size={18} />
+            <span>{copy.talkToAgent}</span>
+          </button>
+        </div>
+      )}
+
+      {isMobile && !open && !keyboardOpen && (
+        <div className="mobile-help-wrap" ref={mobileWrapRef} role="region" aria-label="Quick support menu">
+          {mobileMenuOpen && (
+            <div className="mobile-help-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className="mobile-help-item ai"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setOpen(true);
+                }}
+              >
+                <MessageCircle size={16} />
+                <span>{copy.talkToAi}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="mobile-help-item human"
+                onClick={handleTalkToAgent}
+              >
+                <Headphones size={16} />
+                <span>{copy.talkToAgent}</span>
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="mobile-help-fab"
+            aria-label={copy.helpLabel}
+            aria-expanded={mobileMenuOpen}
+            aria-haspopup="menu"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+          >
+            {mobileMenuOpen ? (
+              <X size={20} />
+            ) : (
+              <>
+                <LifeBuoy size={18} strokeWidth={2.2} />
+                <span className="mobile-help-fab-text">{copy.helpLabel}</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
 
       {open && (
         <div className="chat-panel" role="dialog" aria-label={copy.headerTitle}>
@@ -325,6 +457,43 @@ export default function ChatWidget() {
               <X size={18} />
             </button>
           </div>
+
+          {chatMode === 'waiting' && (
+            <div
+              style={{
+                background: '#FFF8E6',
+                borderBottom: '1px solid #F2D98A',
+                color: '#7A5B00',
+                padding: '7px 12px',
+                fontSize: 11.5,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                flexWrap: 'wrap'
+              }}
+            >
+              <span>
+                {language === 'hi'
+                  ? 'एजेंट को सूचित किया गया है — उत्तर आने में थोड़ा समय लग सकता है।'
+                  : 'Agent notified — may take some time.'}
+              </span>
+              <a
+                href="tel:1930"
+                style={{
+                  background: '#16233F',
+                  color: '#fff',
+                  padding: '3px 8px',
+                  borderRadius: 6,
+                  fontWeight: 700,
+                  fontSize: 11,
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                1930 Helpline
+              </a>
+            </div>
+          )}
 
           <div className="chat-body" ref={bodyRef}>
             {messages.map((m, idx) => (

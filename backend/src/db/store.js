@@ -11,6 +11,7 @@ import {
   AuditLogModel,
   ChatSessionModel,
   ComplaintModel,
+  EmailQueueModel,
   PlatformSettingsModel,
   PreciseLocationModel,
   RevokedTokenModel,
@@ -33,6 +34,7 @@ function createEmptyLocalDb() {
     associates: [],
     complaints: [],
     chatSessions: [],
+    emailQueue: [],
     visits: [],
     preciseLocations: [],
     revokedTokens: [],
@@ -798,19 +800,25 @@ export const store = {
 
   async createOrReopenChat(sessionId, language = 'en') {
     if (mode === 'mongodb') {
+      const existing = await ChatSessionModel.findOne({ sessionId }).lean();
+      const reopenedAfterClose = existing?.status === 'closed';
+      const setPayload = {
+        status: 'waiting',
+        language,
+        assignedByRole: null,
+        assignedStaffKey: null,
+        assignedAgentId: null,
+        assignedAgentName: null,
+        updatedAt: new Date()
+      };
+      if (reopenedAfterClose) {
+        setPayload.adminNotifiedAt = null;
+      }
       const doc = await ChatSessionModel.findOneAndUpdate(
         { sessionId },
         {
-          $set: {
-            status: 'waiting',
-            language,
-            assignedByRole: null,
-            assignedStaffKey: null,
-            assignedAgentId: null,
-            assignedAgentName: null,
-            updatedAt: new Date()
-          },
-          $setOnInsert: { sessionId, createdAt: new Date(), messages: [] }
+          $set: setPayload,
+          $setOnInsert: { sessionId, createdAt: new Date(), messages: [], adminNotifiedAt: null }
         },
         { upsert: true, new: true }
       ).lean();
@@ -827,12 +835,16 @@ export const store = {
         assignedStaffKey: null,
         assignedAgentId: null,
         assignedAgentName: null,
+        adminNotifiedAt: null,
         messages: [],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
       localDb.chatSessions.push(s);
     } else {
+      if (s.status === 'closed') {
+        s.adminNotifiedAt = null;
+      }
       s.status = 'waiting';
       s.language = language || s.language;
       s.assignedByRole = null;
@@ -843,6 +855,19 @@ export const store = {
     }
     await saveLocal();
     return clone(s);
+  },
+
+  async markChatAdminNotified(sessionId) {
+    const nowIso = new Date().toISOString();
+    if (mode === 'mongodb') {
+      await ChatSessionModel.updateOne({ sessionId }, { $set: { adminNotifiedAt: new Date(nowIso) } });
+      return;
+    }
+    const s = localDb.chatSessions.find((x) => x.sessionId === sessionId);
+    if (s) {
+      s.adminNotifiedAt = nowIso;
+      await saveLocal();
+    }
   },
 
   async listWaitingChats() {
@@ -1051,5 +1076,156 @@ export const store = {
     localDb.preciseLocations = [];
     await saveLocal();
     return count;
+  },
+
+  // ---------------- EMAIL RETRY QUEUE ----------------
+  async enqueueEmailRetry({
+    dedupeKey,
+    kind,
+    toEmail,
+    toName = '',
+    subject,
+    htmlContent,
+    textContent,
+    reason = '',
+    nextAttemptAt
+  }) {
+    const now = new Date().toISOString();
+    const nextIso = nextAttemptAt ? new Date(nextAttemptAt).toISOString() : new Date(Date.now() + 120 * 1000).toISOString();
+    if (mode === 'mongodb') {
+      const doc = await EmailQueueModel.findOneAndUpdate(
+        { dedupeKey },
+        {
+          $setOnInsert: {
+            dedupeKey,
+            kind,
+            toEmail,
+            toName,
+            subject,
+            htmlContent,
+            textContent,
+            status: 'pending',
+            attempts: 0,
+            createdAt: new Date(now)
+          },
+          $set: {
+            lastReason: String(reason || ''),
+            nextAttemptAt: new Date(nextIso),
+            updatedAt: new Date(now)
+          }
+        },
+        { upsert: true, new: true }
+      ).lean();
+      return { ...doc, _id: String(doc._id) };
+    }
+
+    const existing = localDb.emailQueue.find((q) => q.dedupeKey === dedupeKey);
+    if (existing) {
+      if (existing.status === 'pending') {
+        existing.lastReason = String(reason || '');
+        existing.nextAttemptAt = nextIso;
+        existing.updatedAt = now;
+        await saveLocal();
+      }
+      return clone(existing);
+    }
+
+    const item = {
+      _id: newId(),
+      dedupeKey,
+      kind,
+      toEmail,
+      toName,
+      subject,
+      htmlContent,
+      textContent,
+      status: 'pending',
+      attempts: 0,
+      lastReason: String(reason || ''),
+      nextAttemptAt: nextIso,
+      sentAt: null,
+      createdAt: now,
+      updatedAt: now
+    };
+    localDb.emailQueue.push(item);
+    if (localDb.emailQueue.length > 500) localDb.emailQueue = localDb.emailQueue.slice(-500);
+    await saveLocal();
+    return clone(item);
+  },
+
+  async listDueEmailQueue(limit = 10) {
+    const now = new Date();
+    if (mode === 'mongodb') {
+      const list = await EmailQueueModel.find({ status: 'pending', nextAttemptAt: { $lte: now } })
+        .sort({ nextAttemptAt: 1 })
+        .limit(limit)
+        .lean();
+      return list.map((x) => ({ ...x, _id: String(x._id) }));
+    }
+    const nowMs = now.getTime();
+    return clone(
+      localDb.emailQueue
+        .filter((x) => x.status === 'pending' && new Date(x.nextAttemptAt).getTime() <= nowMs)
+        .sort((a, b) => new Date(a.nextAttemptAt) - new Date(b.nextAttemptAt))
+        .slice(0, limit)
+    );
+  },
+
+  async markEmailQueueSent(id) {
+    const now = new Date().toISOString();
+    if (mode === 'mongodb') {
+      await EmailQueueModel.updateOne({ _id: id }, { $set: { status: 'sent', sentAt: new Date(now), updatedAt: new Date(now) } });
+      return;
+    }
+    const item = localDb.emailQueue.find((x) => x._id === id);
+    if (item) {
+      item.status = 'sent';
+      item.sentAt = now;
+      item.updatedAt = now;
+      await saveLocal();
+    }
+  },
+
+  async rescheduleEmailQueue(id, { attempts, reason, nextAttemptAt, failed = false }) {
+    const now = new Date().toISOString();
+    const nextIso = nextAttemptAt ? new Date(nextAttemptAt).toISOString() : new Date(Date.now() + 300 * 1000).toISOString();
+    const status = failed ? 'failed' : 'pending';
+    if (mode === 'mongodb') {
+      await EmailQueueModel.updateOne(
+        { _id: id },
+        { $set: { status, attempts, lastReason: String(reason || ''), nextAttemptAt: new Date(nextIso), updatedAt: new Date(now) } }
+      );
+      return;
+    }
+    const item = localDb.emailQueue.find((x) => x._id === id);
+    if (item) {
+      item.status = status;
+      item.attempts = attempts;
+      item.lastReason = String(reason || '');
+      item.nextAttemptAt = nextIso;
+      item.updatedAt = now;
+      await saveLocal();
+    }
+  },
+
+  async getEmailQueueStats() {
+    if (mode === 'mongodb') {
+      const [pending, failed] = await Promise.all([
+        EmailQueueModel.countDocuments({ status: 'pending' }),
+        EmailQueueModel.countDocuments({ status: 'failed' })
+      ]);
+      return { pending, failed };
+    }
+    return {
+      pending: localDb.emailQueue.filter((x) => x.status === 'pending').length,
+      failed: localDb.emailQueue.filter((x) => x.status === 'failed').length
+    };
+  },
+
+  async listEmailQueueForTests() {
+    if (mode === 'mongodb') {
+      return EmailQueueModel.find().lean();
+    }
+    return clone(localDb.emailQueue);
   }
 };

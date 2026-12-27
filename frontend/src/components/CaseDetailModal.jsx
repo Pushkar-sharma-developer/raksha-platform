@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiRequest } from '../lib/api';
+import ComplaintReceipt from './ComplaintReceipt';
 
 const STATUS_OPTIONS = ['Pending Review', 'Under Investigation', 'Filed with Portal', 'Resolved'];
 
@@ -10,8 +11,11 @@ export default function CaseDetailModal({ complaint, role, onClose, onUpdated })
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
+  const [receiptData, setReceiptData] = useState(null);
+  const [receiptLoading, setReceiptLoading] = useState(false);
 
   useEffect(() => {
+    setReceiptData(null);
     if (!complaint?.refId) return;
     setStatus(complaint.status || 'Pending Review');
     apiRequest(`/api/complaints/${complaint.refId}/review-access`, { method: 'POST' })
@@ -67,12 +71,29 @@ export default function CaseDetailModal({ complaint, role, onClose, onUpdated })
     }
   }
 
+  async function handleToggleReceipt() {
+    if (receiptData) {
+      setReceiptData(null);
+      return;
+    }
+    setError('');
+    setReceiptLoading(true);
+    try {
+      const r = await apiRequest(`/api/complaints/${complaint.refId}/receipt`);
+      setReceiptData(r);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setReceiptLoading(false);
+    }
+  }
+
   const packet = complaint.automation?.portalPacket || {};
   const priority = complaint.automation?.priorityLevel || 'Standard';
 
   return (
     <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={`Case ${complaint.refId} details`} onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal-box" style={{ width: 690 }}>
+      <div className="modal-box" style={{ width: receiptData ? 820 : 690 }}>
         <button type="button" className="modal-close" aria-label="Close case details" onClick={onClose}>
           ✕
         </button>
@@ -86,7 +107,22 @@ export default function CaseDetailModal({ complaint, role, onClose, onUpdated })
           </span>
           {complaint.isMinor && <span className="status-pill priority-critical">Under 18 · POCSO Safeguard</span>}
           {complaint.anonymous && <span className="badge-anon">Anonymous Protected</span>}
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ padding: '4px 10px', fontSize: 12 }}
+            onClick={handleToggleReceipt}
+            disabled={receiptLoading}
+          >
+            {receiptLoading ? 'Loading Receipt...' : receiptData ? 'Hide Acknowledgement PDF' : 'View Acknowledgement PDF'}
+          </button>
         </div>
+
+        {receiptData && (
+          <div style={{ marginBottom: 16 }}>
+            <ComplaintReceipt receipt={receiptData} compactActionBar />
+          </div>
+        )}
 
         <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '0 0 16px' }}>
           Support Mode: <strong>{complaint.assistanceMode === 'guided_self_filing' ? 'Guided Self-Filing' : 'Agent-Assisted Support'}</strong>
@@ -104,6 +140,7 @@ export default function CaseDetailModal({ complaint, role, onClose, onUpdated })
         <div style={{ borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)', padding: '12px 0', marginBottom: 16 }}>
           {[
             ['Reporter Identity', complaint.anonymous ? 'Hidden (Name Masked)' : complaint.name || 'Not specified'],
+            ['Victim City / State', complaint.anonymous ? 'Hidden' : complaint.victimCityState || 'Not provided'],
             ['Contact Source', `${(complaint.contactType || 'phone').toUpperCase()}: ${complaint.contact || '—'}`],
             [
               'Contact Status',
@@ -117,6 +154,7 @@ export default function CaseDetailModal({ complaint, role, onClose, onUpdated })
             ['Incident Type', complaint.incidentType],
             ['Platform', complaint.platform || '—'],
             ['Suspect ID / Number', complaint.suspectInfo?.identifier || complaint.suspectInfo?.handle || '—'],
+            ['Suspect Profile Link', complaint.suspectInfo?.profileUrl || 'Not provided'],
             [
               'Suspect Match Answer',
               complaint.suspectInfo?.profileConfirmed === 'yes'

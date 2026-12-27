@@ -29,6 +29,8 @@ export const env = {
   MONGODB_URI: (process.env.MONGODB_URI || '').trim(),
   ADMIN_USERNAME: (process.env.ADMIN_USERNAME || 'admin').trim(),
   ADMIN_PASSWORD: rawAdminPassword,
+  ADMIN_NOTIFY_EMAIL: (process.env.ADMIN_NOTIFY_EMAIL || '').trim().toLowerCase(),
+  PUBLIC_APP_URL: (process.env.PUBLIC_APP_URL || 'https://raksha.website').trim().replace(/\/+$/, ''),
   ALLOWED_ORIGINS: (
     process.env.FRONTEND_ORIGIN ||
     'http://localhost:5173,http://127.0.0.1:5173,https://raksha.website,https://www.raksha.website'

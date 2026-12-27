@@ -39,8 +39,10 @@ function buildValidComplaint(overrides = {}) {
   };
 }
 
-const { configureDataDir, initDatabase } = await import('../src/db/store.js');
+const { configureDataDir, initDatabase, store } = await import('../src/db/store.js');
+const { env } = await import('../src/config/env.js');
 const { resetFreeTierForTests } = await import('../src/services/freeTierGuard.js');
+const { processPendingEmailQueue, setEmailSenderForTests } = await import('../src/services/email.js');
 configureDataDir(tempDataDir);
 await initDatabase({ skipConnect: true });
 
@@ -677,4 +679,327 @@ test('Login rate limiter blocks excessive brute-force login attempts with 429', 
     if (lastStatus === 429) break;
   }
   assert.equal(lastStatus, 429);
+});
+
+test('Complaint Acknowledgement Receipt masks hidden identity, defaults empty fields, never leaks PIN/notes, and enforces access control', async () => {
+  const adminJar = new CookieJar();
+  const aLogin = await api(adminJar, '/api/admin/login', {
+    method: 'POST',
+    ip: '10.77.77.1',
+    body: { username: 'admin_test', password: 'StrongTestAdminPassword!2026' }
+  });
+  assert.equal(aLogin.status, 200);
+  await api(adminJar, '/api/admin/settings', { method: 'PATCH', ip: '10.77.77.1', body: { autoAssignEnabled: false } });
+
+  const victimJar = new CookieJar();
+  // Anonymous filing with optional empty fields
+  const anonCreate = await api(victimJar, '/api/complaints', {
+    method: 'POST',
+    ip: '10.77.77.2',
+    body: buildValidComplaint({
+      anonymous: true,
+      name: 'Should Stay Hidden',
+      victimCityState: 'Patna, Bihar',
+      contactType: 'phone',
+      contact: '+91 9811100022',
+      suspectInfo: {
+        identifier: '@unknown_blackmailer',
+        realNameUnknown: true
+      },
+      proofScreenshots: [
+        {
+          label: 'chat_threat_proof.png',
+          dataUrl: SAMPLE_PROOF
+        }
+      ]
+    })
+  });
+  assert.equal(anonCreate.status, 201);
+  const anonRef = anonCreate.data.refId;
+  const anonPin = anonCreate.data.trackingPin;
+  const r = anonCreate.data.receipt;
+
+  assert.ok(r);
+  assert.equal(r.refId, anonRef);
+  assert.match(r.submittedAtIst, /IST$/);
+  assert.equal(r.victim.name, 'Hidden');
+  assert.equal(r.victim.contact, 'Hidden');
+  assert.equal(r.victim.cityState, 'Hidden');
+  assert.equal(r.suspect.name, 'Not provided');
+  assert.equal(r.suspect.profileLink, 'Not provided');
+  assert.equal(r.incident.date, 'Not provided');
+  assert.deepEqual(r.incident.proofFileNames, ['chat_threat_proof.png']);
+  assert.equal(r.disclaimer, 'This is not an FIR or a government/police document.');
+  const serializedReceipt = JSON.stringify(r);
+  assert.equal(serializedReceipt.includes(anonPin), false);
+  assert.equal(serializedReceipt.includes('Should Stay Hidden'), false);
+  assert.equal('notes' in r, false);
+  assert.equal('trackingPin' in r, false);
+
+  // Victim who just filed can open via HttpOnly receipt cookie
+  const victimReceipt = await api(victimJar, `/api/complaints/${anonRef}/receipt`, { ip: '10.77.77.2' });
+  assert.equal(victimReceipt.status, 200);
+  assert.equal(victimReceipt.data.refId, anonRef);
+
+  // Unauthenticated stranger is blocked (401)
+  const strangerJar = new CookieJar();
+  const strangerRes = await api(strangerJar, `/api/complaints/${anonRef}/receipt`, { ip: '10.77.77.3' });
+  assert.equal(strangerRes.status, 401);
+
+  // Another logged-in user cannot open someone else's receipt (403)
+  const otherUserJar = new CookieJar();
+  const s = await api(otherUserJar, '/api/auth/signup', {
+    method: 'POST',
+    ip: '10.77.77.4',
+    body: { name: 'Other User', email: 'other.receipt@example.com', password: 'OtherPass!123' }
+  });
+  await api(otherUserJar, '/api/auth/signup/verify', {
+    method: 'POST',
+    ip: '10.77.77.4',
+    body: { email: 'other.receipt@example.com', otp: s.data.devOtp }
+  });
+  const otherTry = await api(otherUserJar, `/api/complaints/${anonRef}/receipt`, { ip: '10.77.77.4' });
+  assert.equal(otherTry.status, 403);
+
+  // Stranger who tracks with Ref ID + PIN unlocks the receipt
+  const trackRes = await api(strangerJar, '/api/complaints/track', {
+    method: 'POST',
+    ip: '10.77.77.3',
+    body: { refId: anonRef, pin: anonPin }
+  });
+  assert.equal(trackRes.status, 200);
+  assert.equal(trackRes.data.receipt.refId, anonRef);
+  const afterTrackReceipt = await api(strangerJar, `/api/complaints/${anonRef}/receipt`, { ip: '10.77.77.3' });
+  assert.equal(afterTrackReceipt.status, 200);
+
+  // Authorized Admin & Assigned Agent access vs Unassigned Agent blocked (403)
+  const agents = await api(adminJar, '/api/agents', { ip: '10.77.77.1' });
+  const ag1 = agents.data.find((a) => a.username === 'agent.one');
+  await api(adminJar, `/api/complaints/${anonRef}/assign`, { method: 'PATCH', ip: '10.77.77.1', body: { agentId: ag1._id } });
+
+  const adminReceipt = await api(adminJar, `/api/complaints/${anonRef}/receipt`, { ip: '10.77.77.1' });
+  assert.equal(adminReceipt.status, 200);
+  assert.equal(adminReceipt.data.assignedAgent.name, 'Agent One');
+
+  const ag1Jar = new CookieJar();
+  await api(ag1Jar, '/api/agents/login', { method: 'POST', ip: '10.77.77.5', body: { username: 'agent.one', password: 'AgentOnePassword!1' } });
+  const ag1Receipt = await api(ag1Jar, `/api/complaints/${anonRef}/receipt`, { ip: '10.77.77.5' });
+  assert.equal(ag1Receipt.status, 200);
+
+  const ag2Jar = new CookieJar();
+  await api(ag2Jar, '/api/agents/login', { method: 'POST', ip: '10.77.77.6', body: { username: 'agent.priya', password: 'AgentTwoPassword!2' } });
+  const ag2Receipt = await api(ag2Jar, `/api/complaints/${anonRef}/receipt`, { ip: '10.77.77.6' });
+  assert.equal(ag2Receipt.status, 403);
+
+  // Named complaint preserves explicit fields & shows Not provided when blank
+  const namedCreate = await api(otherUserJar, '/api/complaints', {
+    method: 'POST',
+    ip: '10.77.77.4',
+    body: buildValidComplaint({
+      anonymous: false,
+      name: 'Riya Sharma',
+      victimCityState: 'Jaipur, Rajasthan',
+      contactType: 'whatsapp',
+      contact: '+91 9811100099',
+      incidentDate: '2026-12-20',
+      suspectInfo: {
+        identifier: '@dummy_suspect',
+        realName: 'Vikram Rao',
+        realNameUnknown: false,
+        profileUrl: 'https://instagram.com/dummy_suspect'
+      }
+    })
+  });
+  assert.equal(namedCreate.status, 201);
+  assert.equal(namedCreate.data.receipt.victim.name, 'Riya Sharma');
+  assert.equal(namedCreate.data.receipt.victim.cityState, 'Jaipur, Rajasthan');
+  assert.equal(namedCreate.data.receipt.victim.contact, 'WHATSAPP: +91 9811100099');
+  assert.equal(namedCreate.data.receipt.suspect.name, 'Vikram Rao');
+  assert.equal(namedCreate.data.receipt.suspect.profileLink, 'https://instagram.com/dummy_suspect');
+  assert.equal(namedCreate.data.receipt.incident.date, '2026-12-20');
+});
+
+test('Email notifications: verified-only receipts, neutral deduplicated status updates, redacted admin alerts, throttling, and retry queue', async () => {
+  const sentEmails = [];
+  let shouldFailSend = false;
+  const prevNotifyEmail = env.ADMIN_NOTIFY_EMAIL;
+
+  resetFreeTierForTests({ email: 50 });
+  env.ADMIN_NOTIFY_EMAIL = 'admin.ops.notify@example.com';
+  setEmailSenderForTests(async (mail) => {
+    if (shouldFailSend) return { delivered: false, reason: 'brevo_status_503' };
+    sentEmails.push(mail);
+    return { delivered: true };
+  });
+
+  try {
+    // 1. Admin login for later status changes
+    const adminJar = new CookieJar();
+    const admLogin = await api(adminJar, '/api/admin/login', {
+      method: 'POST',
+      ip: '10.88.1.1',
+      body: { username: 'admin_test', password: 'StrongTestAdminPassword!2026' }
+    });
+    assert.equal(admLogin.status, 200);
+
+    // 2. Logged-in verified victim files anonymous complaint -> receipt emailed to logged-in verified Gmail + admin alert sent (NO PII!)
+    const userJar = new CookieJar();
+    const signupRes = await api(userJar, '/api/auth/signup', {
+      method: 'POST',
+      ip: '10.88.1.2',
+      body: { name: 'Asha Private', email: 'asha.verified@example.com', password: 'SafeUserPass!123' }
+    });
+    assert.equal(signupRes.status, 200);
+    const otpMail = sentEmails.find((m) => m.toEmail === 'asha.verified@example.com' && /Verify/.test(m.subject));
+    assert.ok(otpMail);
+    const signupOtp = otpMail.subject.match(/(\d{4})/)?.[1];
+    assert.ok(signupOtp);
+
+    const verRes = await api(userJar, '/api/auth/signup/verify', {
+      method: 'POST',
+      ip: '10.88.1.2',
+      body: { email: 'asha.verified@example.com', otp: signupOtp }
+    });
+    assert.equal(verRes.status, 200);
+
+    const filedAnon = await api(userJar, '/api/complaints', {
+      method: 'POST',
+      ip: '10.88.1.2',
+      body: buildValidComplaint({
+        anonymous: true,
+        contactType: 'phone',
+        contact: '+91 9811199900',
+        description: 'PRIVATE_DESC_SHOULD_NEVER_BE_IN_STATUS_OR_ADMIN_EMAILS',
+        suspectInfo: {
+          identifier: '@bad_suspect_id_99',
+          realName: 'Suspect Real Name Secret',
+          realNameUnknown: false
+        },
+        proofScreenshots: [{ label: 'secret_proof_file.png', dataUrl: SAMPLE_PROOF }]
+      })
+    });
+    assert.equal(filedAnon.status, 201);
+    assert.equal(filedAnon.data.hasVerifiedEmail, true);
+    assert.equal(filedAnon.data.receiptEmailDelivered, true);
+
+    const receiptMail = sentEmails.find((m) => m.toEmail === 'asha.verified@example.com' && m.subject === 'Confirmation of your request');
+    assert.ok(receiptMail);
+    assert.equal(receiptMail.textContent.includes(filedAnon.data.trackingPin), false);
+    assert.equal(receiptMail.textContent.includes('Hidden'), true);
+
+    const adminComplaintMail = sentEmails.find(
+      (m) => m.toEmail === 'admin.ops.notify@example.com' && m.subject.includes(filedAnon.data.refId)
+    );
+    assert.ok(adminComplaintMail);
+    assert.equal(adminComplaintMail.textContent.includes('New Complaint'), true);
+    assert.equal(adminComplaintMail.textContent.includes('/admin'), true);
+    assert.equal(adminComplaintMail.textContent.includes('9811199900'), false);
+    assert.equal(adminComplaintMail.textContent.includes('PRIVATE_DESC_SHOULD_NEVER'), false);
+    assert.equal(adminComplaintMail.textContent.includes('@bad_suspect_id_99'), false);
+    assert.equal(adminComplaintMail.textContent.includes('secret_proof_file.png'), false);
+
+    // 3. Unverified phone complaint (no login, no verified email) -> NO victim receipt email sent, complaint still saved + admin alert sent
+    const beforeCount = sentEmails.length;
+    const unverifiedFiled = await api(new CookieJar(), '/api/complaints', {
+      method: 'POST',
+      ip: '10.88.1.3',
+      body: buildValidComplaint({
+        anonymous: false,
+        name: 'No Email Victim',
+        contactType: 'phone',
+        contact: '+91 9822200011'
+      })
+    });
+    assert.equal(unverifiedFiled.status, 201);
+    assert.equal(unverifiedFiled.data.hasVerifiedEmail, false);
+    assert.equal(unverifiedFiled.data.receiptEmailDelivered, false);
+    const victimMailsForUnverified = sentEmails.slice(beforeCount).filter((m) => m.toEmail !== 'admin.ops.notify@example.com');
+    assert.equal(victimMailsForUnverified.length, 0);
+
+    // 4. Status change sends neutral status email WITHOUT description/suspect/notes; repeated identical status sends NO duplicate
+    const internalNote = 'INTERNAL_AGENT_NOTE_SHOULD_NEVER_LEAK';
+    const statusChange1 = await api(adminJar, `/api/complaints/${filedAnon.data.refId}/status`, {
+      method: 'PATCH',
+      ip: '10.88.1.1',
+      body: { status: 'Under Investigation', note: internalNote }
+    });
+    assert.equal(statusChange1.status, 200);
+
+    const statusMails1 = sentEmails.filter((m) => m.toEmail === 'asha.verified@example.com' && m.subject === 'Update on your request');
+    assert.equal(statusMails1.length, 1);
+    assert.equal(statusMails1[0].textContent.includes(filedAnon.data.refId), true);
+    assert.equal(statusMails1[0].textContent.includes('Under Investigation'), true);
+    assert.equal(statusMails1[0].textContent.includes('IST'), true);
+    assert.equal(statusMails1[0].textContent.includes('PRIVATE_DESC_SHOULD_NEVER'), false);
+    assert.equal(statusMails1[0].textContent.includes(internalNote), false);
+    assert.equal(statusMails1[0].textContent.includes('@bad_suspect_id_99'), false);
+
+    // Duplicate same status update must NOT send duplicate email
+    const statusSame = await api(adminJar, `/api/complaints/${filedAnon.data.refId}/status`, {
+      method: 'PATCH',
+      ip: '10.88.1.1',
+      body: { status: 'Under Investigation', note: 'Follow up note' }
+    });
+    assert.equal(statusSame.status, 200);
+    const statusMailsAfterSame = sentEmails.filter((m) => m.toEmail === 'asha.verified@example.com' && m.subject === 'Update on your request');
+    assert.equal(statusMailsAfterSame.length, 1);
+
+    // 5. Talk to Human sends ONLY 1 admin alert for chat:start and ZERO for chat:message
+    const chatVisitorJar = new CookieJar();
+    await api(chatVisitorJar, '/api/chat/session', { method: 'POST', ip: '10.88.1.4' });
+    const visitorSock = io(BASE, {
+      auth: { channel: 'visitor' },
+      extraHeaders: { Cookie: chatVisitorJar.toHeader() },
+      transports: ['websocket']
+    });
+    await new Promise((resolve, reject) => {
+      visitorSock.on('connect', resolve);
+      visitorSock.on('connect_error', reject);
+    });
+    await new Promise((resolve) => visitorSock.emit('chat:start', { language: 'en' }, resolve));
+    // Trigger duplicate chat:start AND 2 chat:message events
+    await new Promise((resolve) => visitorSock.emit('chat:start', { language: 'en' }, resolve));
+    await new Promise((resolve) => visitorSock.emit('chat:message', { text: 'Message 1' }, resolve));
+    await new Promise((resolve) => visitorSock.emit('chat:message', { text: 'Message 2' }, resolve));
+    await new Promise((r) => setTimeout(r, 150));
+    visitorSock.disconnect();
+
+    const adminChatMails = sentEmails.filter(
+      (m) => m.toEmail === 'admin.ops.notify@example.com' && m.subject.includes('Human Chat Request')
+    );
+    assert.equal(adminChatMails.length, 1);
+    assert.equal(adminChatMails[0].textContent.includes('Message 1'), false);
+    assert.equal(adminChatMails[0].textContent.includes('/admin'), true);
+
+    // 6. When email fails OR quota reached, complaint/status still succeed + queue retries cleanly on recovery
+    shouldFailSend = true;
+    const statusFailRes = await api(adminJar, `/api/complaints/${filedAnon.data.refId}/status`, {
+      method: 'PATCH',
+      ip: '10.88.1.1',
+      body: { status: 'Filed with Portal' }
+    });
+    assert.equal(statusFailRes.status, 200);
+    assert.equal(statusFailRes.data.status, 'Filed with Portal');
+
+    const queuedAll = await store.listEmailQueueForTests();
+    const pendingBefore = queuedAll.filter((q) => q.status === 'pending' && q.kind === 'victim_status');
+    assert.ok(pendingBefore.length >= 1);
+
+    // Simulate due retry time & Brevo recovery
+    for (const qItem of pendingBefore) {
+      await store.rescheduleEmailQueue(qItem._id, {
+        attempts: qItem.attempts,
+        reason: qItem.lastReason,
+        nextAttemptAt: new Date(Date.now() - 1000).toISOString(),
+        failed: false
+      });
+    }
+    shouldFailSend = false;
+    const retryRes = await processPendingEmailQueue();
+    assert.ok(retryRes.sent >= 1);
+    assert.ok(sentEmails.some((m) => m.toEmail === 'asha.verified@example.com' && m.textContent.includes('Filed with Portal')));
+  } finally {
+    env.ADMIN_NOTIFY_EMAIL = prevNotifyEmail;
+    setEmailSenderForTests(null);
+  }
 });

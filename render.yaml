@@ -18,6 +18,10 @@ services:
         value: admin
       - key: ADMIN_PASSWORD
         sync: false
+      - key: ADMIN_NOTIFY_EMAIL
+        sync: false
+      - key: PUBLIC_APP_URL
+        value: https://raksha.website
       - key: MONGODB_URI
         sync: false
       - key: FRONTEND_ORIGIN

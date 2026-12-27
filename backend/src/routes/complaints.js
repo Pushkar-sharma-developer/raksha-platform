@@ -4,9 +4,18 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { env, redactError } from '../config/env.js';
 import { store } from '../db/store.js';
-import { authLimiter, optionalUserAuth, requireAuth } from '../middleware/auth.js';
 import {
+  authLimiter,
+  issueReceiptSession,
+  optionalUserAuth,
+  requireAuth,
+  verifyReceiptSessionAccess,
+  verifyRoleCredential
+} from '../middleware/auth.js';
+import {
+  buildComplaintReceipt,
   cleanString,
+  formatIstDateTime,
   generateNumericCode,
   generateRefId,
   hashPin,
@@ -21,7 +30,13 @@ import {
   validateComplaintInput
 } from '../middleware/validators.js';
 import { analyzeAndAutomateComplaint, pickAutoAssignedAgent } from '../services/automation.js';
-import { sendEmail, sendOtpEmail, sendStatusUpdateEmail } from '../services/email.js';
+import {
+  sendAdminNotificationEmail,
+  sendOtpEmail,
+  sendReceiptEmail,
+  sendStatusUpdateEmail
+} from '../services/email.js';
+import { canNotifyAdminForActor } from '../services/freeTierGuard.js';
 
 const router = express.Router();
 
@@ -230,6 +245,7 @@ router.post('/', optionalUserAuth, async (req, res) => {
       },
       preferredLanguage: clean.preferredLanguage,
       name: clean.anonymous ? '' : clean.name,
+      victimCityState: clean.anonymous ? '' : clean.victimCityState,
       contactType: clean.contactType,
       contact: clean.contact,
       contactVerificationStatus,
@@ -272,14 +288,42 @@ router.post('/', optionalUserAuth, async (req, res) => {
       ]
     });
 
-    if (req.user && !clean.anonymous && req.user.email) {
-      await sendEmail({
-        toEmail: req.user.email,
-        toName: req.user.name,
-        subject: `R.A.K.S.H.A Case Received — ${refId}`,
-        textContent: `Your confidential case ${refId} has been received (${automation.priorityLevel} priority). Save your secret 6-digit Tracking PIN (${trackingPin}).`,
-        htmlContent: `<p>Your R.A.K.S.H.A case <strong style="font-family:monospace;">${refId}</strong> has been received (${automation.priorityLevel} priority). Save your 6-digit Tracking PIN safely to view your guided portal packet anytime.</p>`
+    await issueReceiptSession(req, res, created.refId);
+    const receiptAgentsMap = new Map(autoAgent ? [[String(autoAgent._id), autoAgent]] : []);
+    const receipt = buildComplaintReceipt(created, { agentsMap: receiptAgentsMap });
+
+    // Email complaint receipt ONLY to a verified victim email (logged-in verified account or email-OTP verified contact)
+    let verifiedVictimEmail =
+      contactVerifiedBy === 'email' && isValidEmail(verifiedContactValue) ? verifiedContactValue : '';
+    if (!verifiedVictimEmail && req.user?.verified && isValidEmail(req.user.email)) {
+      verifiedVictimEmail = req.user.email;
+    }
+
+    let receiptEmailResult = { delivered: false, queued: false, reason: 'no_verified_email' };
+    if (verifiedVictimEmail) {
+      receiptEmailResult = await sendReceiptEmail({
+        toEmail: verifiedVictimEmail,
+        toName: clean.anonymous ? '' : clean.name,
+        receipt
       });
+    }
+
+    // Admin alert for new complaint (strictly redacted; shares email quota & throttled per actor)
+    if (env.ADMIN_NOTIFY_EMAIL) {
+      const actorHash = crypto
+        .createHash('sha256')
+        .update(`${req.ip || ''}|${req.user?._id || ''}|${clean.contact || ''}`)
+        .digest('hex')
+        .slice(0, 16);
+      if (canNotifyAdminForActor('complaint', actorHash)) {
+        await sendAdminNotificationEmail({
+          kind: 'admin_complaint',
+          typeLabel: 'New Complaint',
+          refOrChatId: created.refId,
+          timestampIst: receipt.submittedAtIst,
+          dedupeKey: `admin_complaint:${created.refId}`
+        });
+      }
     }
 
     return res.status(201).json({
@@ -288,10 +332,14 @@ router.post('/', optionalUserAuth, async (req, res) => {
       status: created.status,
       contactVerificationStatus: created.contactVerificationStatus,
       contactVerifiedBy: created.contactVerifiedBy,
+      hasVerifiedEmail: Boolean(verifiedVictimEmail),
+      receiptEmailDelivered: Boolean(receiptEmailResult.delivered),
+      receiptEmailQueued: Boolean(receiptEmailResult.queued),
       automation: created.automation,
       safeguards: created.safeguards,
       stopNciiStatus: created.stopNciiStatus,
-      submittedAt: created.submittedAt
+      submittedAt: created.submittedAt,
+      receipt
     });
   } catch (err) {
     console.error('[Create Complaint Error]', redactError(err));
@@ -314,7 +362,11 @@ router.post('/track', authLimiter, async (req, res) => {
     }
 
     const { agentsMap } = await buildLookupMaps();
-    return res.json(projectComplaintForSurvivor(complaint, { agentsMap }));
+    await issueReceiptSession(req, res, complaint.refId);
+    return res.json({
+      ...projectComplaintForSurvivor(complaint, { agentsMap }),
+      receipt: buildComplaintReceipt(complaint, { agentsMap })
+    });
   } catch (err) {
     console.error('[Track Case Error]', redactError(err));
     return res.status(500).json({ error: 'Could not look up case.' });
@@ -329,16 +381,70 @@ router.get('/mine', requireAuth('user'), async (req, res) => {
       buildLookupMaps()
     ]);
     return res.json(
-      mine.map((c) =>
-        projectComplaintForSurvivor(c, {
+      mine.map((c) => ({
+        ...projectComplaintForSurvivor(c, {
           agentsMap,
           includeAccountEmail: req.user.email
-        })
-      )
+        }),
+        receipt: buildComplaintReceipt(c, { agentsMap })
+      }))
     );
   } catch (err) {
     console.error('[Mine Error]', redactError(err));
     return res.status(500).json({ error: 'Could not fetch your complaints.' });
+  }
+});
+
+// Access-controlled Complaint Acknowledgement Receipt (filing victim or authorized staff ONLY)
+router.get('/:refId/receipt', async (req, res) => {
+  try {
+    const refId = cleanString(req.params.refId, 30).toUpperCase();
+    if (!isValidRefId(refId)) return res.status(400).json({ error: 'Invalid Reference ID.' });
+
+    const cookieHeader = req.headers.cookie || '';
+    const adminCred = await verifyRoleCredential(cookieHeader, 'admin').catch(() => null);
+    const agentCred = !adminCred ? await verifyRoleCredential(cookieHeader, 'agent').catch(() => null) : null;
+    const userCred = !adminCred && !agentCred ? await verifyRoleCredential(cookieHeader, 'user').catch(() => null) : null;
+    const receiptAllowedByCookie =
+      !adminCred && !agentCred ? await verifyReceiptSessionAccess(cookieHeader, refId) : false;
+
+    if (!adminCred && !agentCred && !userCred && !receiptAllowedByCookie) {
+      return res.status(401).json({ error: 'Only the filing victim and authorized staff can view this receipt.' });
+    }
+
+    const complaint = await store.findComplaintByRef(refId);
+    if (!complaint) return res.status(404).json({ error: 'Complaint receipt not found.' });
+
+    if (agentCred && String(complaint.assignedAgentId) !== String(agentCred.entity._id)) {
+      return res.status(403).json({ error: 'You are not assigned to this case.' });
+    }
+
+    if (!adminCred && !agentCred) {
+      const ownerMatches =
+        userCred && complaint.submittedByUserId && String(complaint.submittedByUserId) === String(userCred.entity._id);
+      if (!ownerMatches && !receiptAllowedByCookie) {
+        return res.status(403).json({ error: 'Only the filing victim and authorized staff can view this receipt.' });
+      }
+    }
+
+    if (adminCred || agentCred) {
+      const actorName = adminCred ? adminCred.entity.username : agentCred.entity.name;
+      await store.createAuditLog({
+        actorRole: adminCred ? 'admin' : 'agent',
+        actorId: adminCred ? adminCred.entity.username : agentCred.entity._id,
+        actorName,
+        action: 'RECEIPT_VIEWED',
+        targetType: 'complaint',
+        targetId: refId,
+        summary: `${actorName} opened acknowledgement receipt for ${refId}.`
+      });
+    }
+
+    const { agentsMap } = await buildLookupMaps();
+    return res.json(buildComplaintReceipt(complaint, { agentsMap }));
+  } catch (err) {
+    console.error('[Receipt Lookup Error]', redactError(err));
+    return res.status(500).json({ error: 'Could not load complaint receipt.' });
   }
 });
 
@@ -581,7 +687,15 @@ router.patch('/:refId/status', requireAuth(['admin', 'agent']), async (req, res)
       humanReviewedBy: complaint.safeguards?.humanReviewedBy || actorName
     };
 
-    const updated = await store.updateComplaintByRef(refId, { status, notes: nextNotes, safeguards });
+    const statusChanged = status !== complaint.status;
+    const shouldNotifyVictim = statusChanged && complaint.lastNotifiedStatus !== status;
+
+    const updated = await store.updateComplaintByRef(refId, {
+      status,
+      notes: nextNotes,
+      safeguards,
+      ...(statusChanged ? { lastNotifiedStatus: status } : {})
+    });
 
     await store.createAuditLog({
       actorRole: req.authRole,
@@ -593,10 +707,25 @@ router.patch('/:refId/status', requireAuth(['admin', 'agent']), async (req, res)
       summary: `Status changed from "${complaint.status}" to "${status}".`
     });
 
-    if (updated.submittedByUserId && !updated.anonymous) {
-      const user = await store.findUserById(updated.submittedByUserId);
-      if (user?.email) {
-        await sendStatusUpdateEmail({ toEmail: user.email, refId, status, note: noteText });
+    if (shouldNotifyVictim) {
+      let verifiedRecipientEmail =
+        updated.contactVerifiedBy === 'email' && isValidEmail(updated.verifiedContactValue)
+          ? updated.verifiedContactValue
+          : '';
+      if (!verifiedRecipientEmail && updated.submittedByUserId) {
+        const user = await store.findUserById(updated.submittedByUserId);
+        if (user?.verified && isValidEmail(user.email)) {
+          verifiedRecipientEmail = user.email;
+        }
+      }
+      if (verifiedRecipientEmail) {
+        await sendStatusUpdateEmail({
+          toEmail: verifiedRecipientEmail,
+          refId,
+          status,
+          updatedAtIst: formatIstDateTime(new Date().toISOString()),
+          dedupeKey: `status:${refId}:${status}:${String(complaint.updatedAt || '').slice(0, 19)}`
+        });
       }
     }
 

@@ -78,6 +78,7 @@ export function projectComplaintForStaff(c, { agentsMap, usersMap }) {
     preferredLanguage: c.preferredLanguage || 'en',
     // When identity is hidden (anonymous), hide victim's name and account email, while keeping requested contact source accessible to assigned staff
     name: c.anonymous ? '' : c.name || '',
+    victimCityState: c.anonymous ? '' : c.victimCityState || '',
     contactType: c.contactType || 'phone',
     contact: c.contact || '',
     contactVerificationStatus: c.contactVerificationStatus === 'verified' ? 'verified' : 'unverified',
@@ -117,6 +118,7 @@ export function projectComplaintForSurvivor(c, { agentsMap, includeAccountEmail 
     consentRecord: c.consentRecord || null,
     preferredLanguage: c.preferredLanguage || 'en',
     name: c.anonymous ? '' : c.name || '',
+    victimCityState: c.anonymous ? '' : c.victimCityState || '',
     contactType: c.contactType || 'phone',
     contact: c.contact || '',
     contactVerificationStatus: c.contactVerificationStatus === 'verified' ? 'verified' : 'unverified',
@@ -132,6 +134,9 @@ export function projectComplaintForSurvivor(c, { agentsMap, includeAccountEmail 
     description: c.description,
     evidence: c.evidence,
     proofScreenshotCount: Array.isArray(c.proofScreenshots) ? c.proofScreenshots.length : 0,
+    proofFileNames: Array.isArray(c.proofScreenshots)
+      ? c.proofScreenshots.map((p, idx) => cleanString(p?.label, 100) || `Screenshot ${idx + 1}`)
+      : [],
     suspectInfo: c.suspectInfo || {},
     stopNciiStatus: c.stopNciiStatus || 'not_needed',
     status: c.status,
@@ -141,5 +146,84 @@ export function projectComplaintForSurvivor(c, { agentsMap, includeAccountEmail 
     notes: (c.notes || []).filter((n) => n.visibleToUser !== false),
     submittedAt: c.submittedAt,
     updatedAt: c.updatedAt
+  };
+}
+
+export function formatIstDateTime(isoInput) {
+  const dt = isoInput ? new Date(isoInput) : new Date();
+  if (Number.isNaN(dt.getTime())) return 'Not provided';
+  const formatted = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  }).format(dt);
+  return `${formatted} IST`;
+}
+
+// Strict sanitized Complaint Acknowledgement Receipt (NEVER includes PIN, passwords, or internal notes)
+export function buildComplaintReceipt(c, { agentsMap = new Map() } = {}) {
+  const assigned = c.assignedAgentId ? agentsMap.get(String(c.assignedAgentId)) : null;
+  const isAnon = Boolean(c.anonymous);
+  const rawName = cleanString(c.name, 120);
+  const rawContact = cleanString(c.contact, 160);
+  const rawCityState = cleanString(c.victimCityState, 120);
+  const contactVerifiedLabel =
+    c.contactVerificationStatus === 'verified'
+      ? `Verified (${c.contactVerifiedBy === 'instagram' ? 'Instagram' : 'Email'})`
+      : 'Unverified';
+
+  const suspectReal = cleanString(c.suspectInfo?.realName, 140);
+  const suspectName =
+    c.suspectInfo?.realNameUnknown || !suspectReal || /^i don'?t know$/i.test(suspectReal)
+      ? 'Not provided'
+      : suspectReal;
+  const suspectIdentifier = cleanString(c.suspectInfo?.identifier || c.suspectInfo?.handle, 200);
+  const suspectProfileUrl =
+    safeHttpUrl(c.suspectInfo?.profileUrl) ||
+    (/^https?:\/\//i.test(suspectIdentifier) ? safeHttpUrl(suspectIdentifier) : '');
+
+  const proofFileNames = Array.isArray(c.proofScreenshots)
+    ? c.proofScreenshots.map((p, idx) => cleanString(p?.label, 100) || `Screenshot ${idx + 1}`)
+    : [];
+
+  return {
+    refId: c.refId,
+    submittedAt: c.submittedAt,
+    submittedAtIst: formatIstDateTime(c.submittedAt),
+    status: c.status || 'Pending Review',
+    victim: {
+      anonymous: isAnon,
+      name: isAnon ? 'Hidden' : rawName || 'Not provided',
+      contact: isAnon
+        ? 'Hidden'
+        : rawContact
+        ? `${String(c.contactType || 'contact').toUpperCase()}: ${rawContact}`
+        : 'Not provided',
+      contactVerified: contactVerifiedLabel,
+      cityState: isAnon ? 'Hidden' : rawCityState || 'Not provided'
+    },
+    suspect: {
+      name: suspectName,
+      platform: cleanString(c.platform, 100) || 'Not provided',
+      identifier: suspectIdentifier || 'Not provided',
+      profileLink: suspectProfileUrl || 'Not provided'
+    },
+    incident: {
+      date: cleanString(c.incidentDate, 40) || 'Not provided',
+      type: cleanString(c.incidentType, 120) || 'Not provided',
+      description: cleanString(c.description, 5000) || 'Not provided',
+      proofFileNames
+    },
+    assignedAgent: assigned
+      ? {
+          name: cleanString(assigned.name, 120) || 'Support Agent',
+          role: cleanString(assigned.role, 120) || 'Trained Support Agent'
+        }
+      : null,
+    disclaimer: 'This is not an FIR or a government/police document.'
   };
 }

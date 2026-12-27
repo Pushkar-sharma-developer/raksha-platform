@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
+import { redactError } from '../config/env.js';
 import { store } from '../db/store.js';
 import { verifyRoleCredential } from '../middleware/auth.js';
-import { cleanString } from '../middleware/sanitize.js';
+import { cleanString, formatIstDateTime } from '../middleware/sanitize.js';
+import { sendAdminNotificationEmail } from '../services/email.js';
+import { canNotifyAdminForActor } from '../services/freeTierGuard.js';
 
 const RATE_WINDOW_MS = 10_000;
 const RATE_MAX_MSGS = 15;
@@ -91,12 +94,33 @@ export function setupChatSocket(io) {
       }
       const sid = socket.visitorSessionId;
       socket.join(`session:${sid}`);
+      const prevSession = await store.findChatSession(sid);
+      const shouldNotifyAdmin = !prevSession || prevSession.status === 'closed' || !prevSession.adminNotifiedAt;
       const session = await store.createOrReopenChat(sid, cleanString(language || 'en', 12));
       io.to('staff').emit('chat:new-request', {
         sessionId: sid,
         language: session.language,
         createdAt: session.createdAt
       });
+
+      if (shouldNotifyAdmin) {
+        const actorHash = crypto
+          .createHash('sha256')
+          .update(`${socket.handshake?.address || ''}|${sid}`)
+          .digest('hex')
+          .slice(0, 16);
+        if (canNotifyAdminForActor('chat', actorHash)) {
+          await store.markChatAdminNotified(sid).catch(() => {});
+          sendAdminNotificationEmail({
+            kind: 'admin_chat',
+            typeLabel: 'Human Chat Request',
+            refOrChatId: sid,
+            timestampIst: formatIstDateTime(session.createdAt || new Date().toISOString()),
+            dedupeKey: `admin_chat:${sid}:${prevSession?.status === 'closed' ? Date.now() : 'initial'}`
+          }).catch(() => {});
+        }
+      }
+
       return ack?.({ ok: true, sessionId: sid, status: session.status });
     });
 

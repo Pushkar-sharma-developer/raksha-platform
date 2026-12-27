@@ -9,6 +9,7 @@ export const COOKIE_NAMES = {
   agent: 'raksha_agent_sid',
   admin: 'raksha_admin_sid',
   chat: 'raksha_chat_sid',
+  receipt: 'raksha_receipt_sid',
   csrf: 'raksha_csrf'
 };
 
@@ -16,7 +17,8 @@ const ROLE_TTL_SECONDS = {
   admin: 4 * 3600,
   agent: 8 * 3600,
   user: 24 * 3600,
-  chat: 12 * 3600
+  chat: 12 * 3600,
+  receipt: 2 * 3600
 };
 
 export function parseCookies(cookieHeader = '') {
@@ -106,6 +108,44 @@ export function issueRoleSession(res, payload) {
   const csrfToken = createCsrfToken();
   res.cookie(COOKIE_NAMES.csrf, csrfToken, cookieBaseOptions(24 * 3600 * 1000, false));
   return { csrfToken };
+}
+
+export async function issueReceiptSession(req, res, refId) {
+  const cleanRef = String(refId || '').trim().toUpperCase();
+  if (!cleanRef) return;
+  let existingRefs = [];
+  const cookies = parseCookies(req.headers.cookie || '');
+  const prevToken = cookies[COOKIE_NAMES.receipt];
+  if (prevToken) {
+    try {
+      const decoded = jwt.verify(prevToken, env.JWT_SECRET);
+      if (decoded?.role === 'receipt' && Array.isArray(decoded.refIds)) {
+        existingRefs = decoded.refIds.filter((r) => typeof r === 'string');
+      }
+    } catch {
+      existingRefs = [];
+    }
+  }
+  const refIds = Array.from(new Set([...existingRefs, cleanRef])).slice(-15);
+  const jti = crypto.randomUUID();
+  const expiresIn = ROLE_TTL_SECONDS.receipt;
+  const token = jwt.sign({ jti, role: 'receipt', sub: 'receipt_holder', refIds }, env.JWT_SECRET, { expiresIn });
+  res.cookie(COOKIE_NAMES.receipt, token, cookieBaseOptions(expiresIn * 1000, true));
+}
+
+export async function verifyReceiptSessionAccess(cookieHeader, refId) {
+  const cleanRef = String(refId || '').trim().toUpperCase();
+  const cookies = parseCookies(cookieHeader || '');
+  const token = cookies[COOKIE_NAMES.receipt];
+  if (!token || !cleanRef) return false;
+  try {
+    const decoded = jwt.verify(token, env.JWT_SECRET);
+    if (!decoded || decoded.role !== 'receipt') return false;
+    if (decoded.jti && (await store.isTokenRevoked(decoded.jti))) return false;
+    return Array.isArray(decoded.refIds) && decoded.refIds.includes(cleanRef);
+  } catch {
+    return false;
+  }
 }
 
 export async function clearRoleSession(req, res, role) {

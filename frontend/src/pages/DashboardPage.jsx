@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Trash2 } from 'lucide-react';
+import { FileText, Trash2 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useLanguage } from '../i18n/LanguageContext';
+import ComplaintReceipt from '../components/ComplaintReceipt';
 
 const STATUS_CLASS = {
   'Pending Review': 'status-pending',
@@ -17,6 +18,8 @@ export default function DashboardPage({ user, onOpenAuth, onAccountDeleted }) {
 
   const [cases, setCases] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [activeReceipt, setActiveReceipt] = useState(null);
+  const [receiptError, setReceiptError] = useState('');
 
   useEffect(() => {
     if (!user?.authenticated) return;
@@ -128,6 +131,29 @@ export default function DashboardPage({ user, onOpenAuth, onAccountDeleted }) {
                   <span className={`status-pill ${STATUS_CLASS[c.status] || 'status-pending'}`}>{c.status}</span>
                 </div>
 
+                <div style={{ marginBottom: 10 }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ padding: '6px 12px', fontSize: 12.5 }}
+                    onClick={async () => {
+                      setReceiptError('');
+                      if (c.receipt) {
+                        setActiveReceipt(c.receipt);
+                        return;
+                      }
+                      try {
+                        const r = await apiRequest(`/api/complaints/${c.refId}/receipt`);
+                        setActiveReceipt(r);
+                      } catch (err) {
+                        setReceiptError(err.message);
+                      }
+                    }}
+                  >
+                    <FileText size={14} /> {isHi ? 'पावती / PDF डाउनलोड करें' : 'View Acknowledgement / PDF'}
+                  </button>
+                </div>
+
                 <div style={{ background: '#F6F7F9', borderRadius: 10, padding: 14, fontSize: 13.5 }}>
                   <div><strong>{isHi ? 'श्रेणी:' : 'Category:'}</strong> {c.incidentType}</div>
                   <div><strong>{isHi ? 'प्लेटफॉर्म:' : 'Platform:'}</strong> {c.platform || '—'}</div>
@@ -162,6 +188,29 @@ export default function DashboardPage({ user, onOpenAuth, onAccountDeleted }) {
           </div>
         )}
       </section>
+
+      {receiptError && (
+        <div className="alert-banner" style={{ marginTop: 14 }}>
+          {receiptError}
+        </div>
+      )}
+
+      {activeReceipt && (
+        <div
+          className="modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Receipt ${activeReceipt.refId}`}
+          onClick={(e) => e.target === e.currentTarget && setActiveReceipt(null)}
+        >
+          <div className="modal-box" style={{ width: 820 }}>
+            <button type="button" className="modal-close" aria-label="Close receipt" onClick={() => setActiveReceipt(null)}>
+              ✕
+            </button>
+            <ComplaintReceipt receipt={activeReceipt} compactActionBar />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
